@@ -46,7 +46,7 @@ const RocketIcon = () => (
   </svg>
 );
 
-export const Dashboard: React.FC = () => {
+export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({ onViewChange }) => {
   const { user, profile, signOut } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [showCreateProject, setShowCreateProject] = useState(false);
@@ -65,15 +65,25 @@ export const Dashboard: React.FC = () => {
 
   // Load projects from database
   const loadProjects = async () => {
-    if (user) {
+    console.log('🔍 Dashboard loadProjects called');
+    console.log('👤 Dashboard user:', user);
+    console.log('👤 Dashboard user ID:', user?.id);
+    
+    if (user && user.id) {
       try {
+        console.log('🔄 Loading projects for user:', user.id);
         const userProjects = await getUserProjects(user.id);
+        console.log('✅ Dashboard projects loaded:', userProjects.length);
         setProjects(userProjects);
       } catch (error) {
         console.error('Error loading projects:', error);
       } finally {
         setLoading(false);
       }
+    } else {
+      console.warn('⚠️ Dashboard: No user or user ID available');
+      setProjects([]);
+      setLoading(false);
     }
   };
 
@@ -177,20 +187,26 @@ export const Dashboard: React.FC = () => {
 
           {/* Navigation */}
           <nav className="flex-1 p-4 space-y-2">
-            <a href="#" className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-              selectedProject ? 'hover:bg-card-dark/50 text-gray-400 hover:text-white' : 'bg-primary/10 text-primary'
-            }`}>
+            <button
+              onClick={() => setSelectedProject(null)}
+              className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors w-full text-left ${
+                selectedProject ? 'hover:bg-card-dark/50 text-gray-400 hover:text-white' : 'bg-primary/10 text-primary'
+              }`}
+            >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>
               </svg>
               {sidebarOpen && <span>Dashboard</span>}
-            </a>
-            <a href="#" className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors ${
-              selectedProject ? 'bg-primary/10 text-primary' : 'hover:bg-card-dark/50 text-gray-400 hover:text-white'
-            }`}>
+            </button>
+            <button
+              onClick={() => onViewChange && onViewChange('projects')}
+              className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors w-full text-left ${
+                selectedProject ? 'bg-primary/10 text-primary' : 'hover:bg-card-dark/50 text-gray-400 hover:text-white'
+              }`}
+            >
               <FolderIcon />
               {sidebarOpen && <span>Projects</span>}
-            </a>
+            </button>
             <a href="#" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-card-dark/50 text-gray-400 hover:text-white transition-colors">
               <ListIcon />
               {sidebarOpen && <span>Backlog</span>}
@@ -216,12 +232,6 @@ export const Dashboard: React.FC = () => {
                   <p className="text-sm font-medium truncate">
                     {profile?.full_name || user?.email}
                   </p>
-                  <button 
-                    onClick={handleLogout}
-                    className="text-xs text-gray-400 hover:text-white transition-colors"
-                  >
-                    Sign out
-                  </button>
                 </div>
               )}
             </div>
@@ -235,6 +245,7 @@ export const Dashboard: React.FC = () => {
               project={selectedProject} 
               onBack={() => setSelectedProject(null)}
               onProjectUpdate={loadProjects}
+              onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
             />
           ) : (
             <div className="flex flex-col">
@@ -320,60 +331,122 @@ export const Dashboard: React.FC = () => {
                   </div>
                 ) : (
                   <div className="p-6">
-                    <div className="max-w-7xl mx-auto">
-                      <div className="flex justify-between items-center mb-8">
-                        <div>
-                          <h1 className="text-3xl font-bold mb-2">Projects</h1>
-                          <p className="text-gray-400">Manage your product backlog and prioritization</p>
-                        </div>
-                        <button 
-                          onClick={() => setShowCreateProject(true)}
-                          className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg font-medium transition-colors"
-                        >
-                          <AddIcon />
-                          New Project
-                        </button>
+                    <div className="max-w-7xl mx-auto space-y-8">
+                      {/* Dashboard Header */}
+                      <div>
+                        <h1 className="text-3xl font-bold mb-2">Dashboard</h1>
+                        <p className="text-gray-400">Welcome back! Here's an overview of your product management workspace.</p>
                       </div>
 
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                        {projects.map((project) => (
-                          <div 
-                            key={project.id} 
-                            className="bg-[#1a1f2e] border border-[#2d3748] rounded-xl p-6 hover:border-primary/50 hover:shadow-lg transition-all cursor-pointer"
-                            onClick={() => setSelectedProject(project)}
-                          >
-                            <div className="flex justify-between items-start mb-4">
-                              <div className="w-12 h-12 bg-[#135bec]/20 rounded-lg flex items-center justify-center">
-                                <FolderIcon />
-                              </div>
-                              <span className={`px-2 py-1 text-xs rounded-full border ${
-                                project.status === 'active' 
-                                  ? 'bg-[#10b981]/20 text-[#10b981] border-[#10b981]/30'
-                                  : 'bg-[#6b7280]/20 text-[#6b7280] border-[#6b7280]/30'
-                              }`}>
-                                {project.status}
-                              </span>
+                      {/* Stats Cards */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="w-12 h-12 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                              <FolderIcon />
                             </div>
-                            
-                            <h3 className="text-lg font-semibold text-white mb-2">{project.name}</h3>
-                            <p className="text-[#9ca3af] text-sm mb-4">{project.description}</p>
-                            
-                            <div className="flex items-center justify-between text-sm">
-                              <div className="flex items-center gap-4">
-                                <span className="text-[#9ca3af] flex items-center gap-1">
-                                  <ListIcon />
-                                  {project.items_count} items
-                                </span>
-                                <span className="text-[#9ca3af]">
-                                  {project.prioritization_model}
-                                </span>
-                              </div>
-                              <span className="text-[#6b7280] text-xs">
-                                {new Date(project.updated_at).toLocaleDateString()}
-                              </span>
-                            </div>
+                            <span className="text-sm text-green-400">+12%</span>
                           </div>
-                        ))}
+                          <h3 className="text-2xl font-bold text-white mb-1">{projects.length}</h3>
+                          <p className="text-gray-400 text-sm">Total Projects</p>
+                        </div>
+
+                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="w-12 h-12 bg-green-500/20 rounded-lg flex items-center justify-center">
+                              <ListIcon />
+                            </div>
+                            <span className="text-sm text-green-400">+8%</span>
+                          </div>
+                          <h3 className="text-2xl font-bold text-white mb-1">
+                            {projects.reduce((sum, project) => sum + (project.items_count || 0), 0)}
+                          </h3>
+                          <p className="text-gray-400 text-sm">Total Items</p>
+                        </div>
+
+                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="w-12 h-12 bg-purple-500/20 rounded-lg flex items-center justify-center">
+                              <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/>
+                              </svg>
+                            </div>
+                            <span className="text-sm text-yellow-400">Due</span>
+                          </div>
+                          <h3 className="text-2xl font-bold text-white mb-1">3</h3>
+                          <p className="text-gray-400 text-sm">This Week</p>
+                        </div>
+
+                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="w-12 h-12 bg-orange-500/20 rounded-lg flex items-center justify-center">
+                              <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                              </svg>
+                            </div>
+                            <span className="text-sm text-green-400">High</span>
+                          </div>
+                          <h3 className="text-2xl font-bold text-white mb-1">RICE</h3>
+                          <p className="text-gray-400 text-sm">Top Priority</p>
+                        </div>
+                      </div>
+
+                      {/* Projects Section */}
+                      <div>
+                        <div className="flex justify-between items-center mb-6">
+                          <div>
+                            <h2 className="text-2xl font-bold text-white mb-2">Projects</h2>
+                            <p className="text-gray-400">Manage your product backlog and prioritization</p>
+                          </div>
+                          <button 
+                            onClick={() => setShowCreateProject(true)}
+                            className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg font-medium transition-colors"
+                          >
+                            <AddIcon />
+                            New Project
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                          {projects.map((project) => (
+                            <div 
+                              key={project.id} 
+                              className="bg-[#1a1f2e] border border-[#2d3748] rounded-xl p-6 hover:border-primary/50 hover:shadow-lg transition-all cursor-pointer"
+                              onClick={() => setSelectedProject(project)}
+                            >
+                              <div className="flex justify-between items-start mb-4">
+                                <div className="w-12 h-12 bg-[#135bec]/20 rounded-lg flex items-center justify-center">
+                                  <FolderIcon />
+                                </div>
+                                <span className={`px-2 py-1 text-xs rounded-full border ${
+                                  project.status === 'active' 
+                                    ? 'bg-[#10b981]/20 text-[#10b981] border-[#10b981]/30'
+                                    : 'bg-[#6b7280]/20 text-[#6b7280] border-[#6b7280]/30'
+                                }`}>
+                                  {project.status}
+                                </span>
+                              </div>
+                              
+                              <h3 className="text-lg font-semibold text-white mb-2">{project.name}</h3>
+                              <p className="text-[#9ca3af] text-sm mb-4">{project.description}</p>
+                              
+                              <div className="flex items-center justify-between text-sm">
+                                <div className="flex items-center gap-4">
+                                  <span className="text-[#9ca3af] flex items-center gap-1">
+                                    <ListIcon />
+                                    {project.items_count} items
+                                  </span>
+                                  <span className="text-[#9ca3af]">
+                                    {project.prioritization_model}
+                                  </span>
+                                </div>
+                                <span className="text-[#6b7280] text-xs">
+                                  {new Date(project.updated_at).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -506,21 +579,30 @@ export const Dashboard: React.FC = () => {
               {/* Prioritization Model */}
               <div>
                 <label className="block text-sm font-medium mb-2">Prioritization Model *</label>
-                <select
-                  value={formData.prioritizationModel}
-                  onChange={(e) => setFormData(prev => ({ ...prev, prioritizationModel: e.target.value }))}
-                  className={`w-full px-4 py-2 bg-background-dark border rounded-lg focus:outline-none focus:border-primary ${
-                    errors.prioritizationModel ? 'border-red-500' : 'border-border-dark'
-                  }`}
-                >
-                  <option value="">Select prioritization model</option>
-                  <option value="RICE">RICE (Reach, Impact, Confidence, Effort)</option>
-                  <option value="WSJF">WSJF (Weighted Shortest Job First)</option>
-                  <option value="MoSCoW">MoSCoW (Must, Should, Could, Won't)</option>
-                  <option value="Kano Model">Kano Model</option>
-                  <option value="ICE">ICE (Impact, Confidence, Ease)</option>
-                  <option value="Value vs Effort">Value vs Effort Matrix</option>
-                </select>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    { id: 'RICE', name: 'RICE', description: 'Reach, Impact, Confidence, Effort' },
+                    { id: 'WSJF', name: 'WSJF', description: 'Weighted Shortest Job First' },
+                    { id: 'MoSCoW', name: 'MoSCoW', description: 'Must, Should, Could, Won\'t' },
+                    { id: 'Kano Model', name: 'Kano Model', description: 'Customer satisfaction analysis' },
+                    { id: 'ICE', name: 'ICE', description: 'Impact, Confidence, Ease' },
+                    { id: 'Value vs Effort', name: 'Value vs Effort', description: 'Value vs Effort Matrix' }
+                  ].map((model) => (
+                    <button
+                      key={model.id}
+                      type="button"
+                      onClick={() => setFormData(prev => ({ ...prev, prioritizationModel: model.id }))}
+                      className={`p-4 rounded-lg border transition-all text-left ${
+                        formData.prioritizationModel === model.id
+                          ? 'bg-primary/10 border-primary text-primary'
+                          : 'bg-background-dark border-border-dark hover:border-primary/50 hover:bg-card-dark/50'
+                      }`}
+                    >
+                      <div className="font-semibold mb-1">{model.name}</div>
+                      <div className="text-xs text-gray-400">{model.description}</div>
+                    </button>
+                  ))}
+                </div>
                 {errors.prioritizationModel && (
                   <p className="text-red-400 text-sm mt-1">{errors.prioritizationModel}</p>
                 )}

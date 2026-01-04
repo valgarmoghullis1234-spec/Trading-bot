@@ -51,10 +51,19 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
 
   // Load projects from database with caching
   const loadProjects = async (forceRefresh = false) => {
-    if (!user) return;
+    if (!user || !user.id) {
+      console.warn('⚠️ loadProjects called without valid user:', user);
+      setProjects([]);
+      setLoading(false);
+      setInitialLoad(false);
+      return;
+    }
+    
+    console.log('🔄 Loading projects for user:', user.id);
     
     // Return cached data if available and not forcing refresh
     if (!forceRefresh && projectsCache.current.length > 0) {
+      console.log('📦 Using cached projects');
       setProjects(projectsCache.current);
       setLoading(false);
       setInitialLoad(false);
@@ -64,10 +73,12 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
     setLoading(true);
     try {
       const userProjects = await getUserProjects(user.id);
+      console.log('✅ Projects loaded:', userProjects.length);
       setProjects(userProjects);
       projectsCache.current = userProjects; // Cache the results
     } catch (error) {
       console.error('Error loading projects:', error);
+      setProjects([]); // Clear projects on error
     } finally {
       setLoading(false);
       setInitialLoad(false);
@@ -79,12 +90,11 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
   }, [user]);
 
   const validateForm = () => {
+    console.log('🔍 Validating form...');
     const newErrors: Record<string, string> = {};
     
     if (!formData.projectName.trim()) {
       newErrors.projectName = 'Project name is required';
-    } else if (formData.projectName.length < 3) {
-      newErrors.projectName = 'Project name must be at least 3 characters';
     }
     
     if (!formData.appType) {
@@ -103,15 +113,40 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
       newErrors.prioritizationModel = 'Prioritization model is required';
     }
     
+    console.log('📝 Validation errors:', newErrors);
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    
+    const isValid = Object.keys(newErrors).length === 0;
+    console.log('✅ Form is valid:', isValid);
+    
+    return isValid;
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    console.log('🔍 Submit button clicked');
+    console.log('📝 Form data:', formData);
+    console.log('👤 User:', user);
+    console.log('👤 User ID:', user?.id);
+    console.log('👤 User object:', JSON.stringify(user, null, 2));
+    
     if (validateForm()) {
+      console.log('✅ Form validation passed');
       try {
-        if (!user) throw new Error('User not authenticated');
+        if (!user || !user.id) {
+          console.error('❌ No user found or user ID is missing');
+          alert('Please log in to create a project');
+          return;
+        }
+        
+        console.log('🚀 Creating project with data:', {
+          name: formData.projectName,
+          app_type: formData.appType,
+          business_model: formData.businessModel,
+          tech_stack: formData.techStack,
+          prioritization_model: formData.prioritizationModel,
+          user_id: user.id
+        });
         
         const newProject = await createProject({
           name: formData.projectName,
@@ -122,10 +157,14 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
           user_id: user.id
         });
 
+        console.log('✅ Project created successfully:', newProject);
+
         // Update both state and cache
         const updatedProjects = [newProject, ...projects];
         setProjects(updatedProjects);
         projectsCache.current = updatedProjects;
+        
+        console.log('🔄 Updated projects list');
         
         setShowCreateProject(false);
         setFormData({
@@ -136,9 +175,21 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
           prioritizationModel: ''
         });
         setErrors({});
+        
+        console.log('🎉 Form reset and modal closed');
       } catch (error) {
-        console.error('Error creating project:', error);
+        console.error('❌ Error creating project:', error);
+        console.error('❌ Error details:', {
+          message: error.message,
+          stack: error.stack,
+          name: error.name
+        });
+        
+        // Show user-friendly error message
+        alert(`Failed to create project: ${error.message || 'Unknown error'}`);
       }
+    } else {
+      console.log('❌ Form validation failed:', errors);
     }
   };
 
