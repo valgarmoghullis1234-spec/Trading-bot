@@ -568,6 +568,7 @@ const filteredProjects = useMemo(() => {
                     <option value="">Select prioritization model</option>
                     <option value="rice">RICE (Reach, Impact, Confidence, Effort)</option>
                     <option value="moscow">MoSCoW (Must, Should, Could, Won't)</option>
+                    <option value="ice">ICE (Impact, Confidence, Ease)</option>
                   </select>
                   {errors.prioritizationModel && (
                     <p className="mt-1 text-sm text-red-500">{errors.prioritizationModel}</p>
