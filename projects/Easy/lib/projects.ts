@@ -19,11 +19,23 @@ export interface ProjectItem {
   id: string;
   title: string;
   description: string;
-  reach: number;
-  impact: number;
-  confidence: number;
-  effort: number;
+  // RICE fields (for backward compatibility)
+  reach?: number;
+  impact?: number;
+  confidence?: number;
+  effort?: number;
+  // Dynamic fields for other models
+  priority_level?: string;
+  business_value?: string;
+  implementation_effort?: string;
+  risk_level?: string;
+  ease_score?: number;
+  value_score?: number;
+  effort_score?: number;
+  strategic_alignment?: string;
+  // Common fields
   rice_score: number;
+  prioritization_model: string;
   project_id: string;
   user_id: string;
   created_at: string;
@@ -148,38 +160,74 @@ export async function deleteProject(projectId: string): Promise<void> {
 }
 
 // Project Items functions
-export async function createProjectItem(itemData: {
-  title: string;
-  description: string;
-  reach: number;
-  impact: number;
-  confidence: number;
-  effort: number;
-  project_id: string;
-  user_id: string;
-  due_date?: string;
-  item_type?: string;
-}): Promise<ProjectItem> {
+export async function createProjectItem(itemData: any, projectModel?: string): Promise<ProjectItem> {
   try {
+    console.log('🚀 Creating project item with data:', itemData);
+    
+    // Prepare the insert data based on the prioritization model
+    const insertData: any = {
+      title: itemData.title,
+      description: itemData.description,
+      prioritization_model: itemData.prioritization_model || projectModel || 'RICE', // Fallback to project model
+      project_id: itemData.project_id,
+      user_id: itemData.user_id,
+      due_date: itemData.due_date || null,
+      item_type: itemData.item_type || 'story'
+    };
+
+    // Add model-specific fields
+    const model = itemData.prioritization_model || projectModel || 'RICE';
+    
+    if (model === 'RICE') {
+      // For RICE, use the original numeric fields
+      insertData.reach = itemData.reach || 0;
+      insertData.impact = itemData.impact || 0;
+      insertData.confidence = itemData.confidence || 0;
+      insertData.effort = itemData.effort || 0;
+    } else if (model === 'MoSCoW') {
+      // For MoSCoW, use the new string fields
+      insertData.priority_level = itemData.priority;
+      insertData.business_value = itemData.businessValue;
+      insertData.implementation_effort = itemData.effort;
+      insertData.risk_level = itemData.risk;
+    } else if (model === 'ICE') {
+      // For ICE, use ease_score and keep RICE fields for compatibility
+      insertData.reach = 0; // Not used in ICE
+      insertData.impact = parseInt(itemData.impact) || 0;
+      insertData.confidence = parseInt(itemData.confidence) || 0;
+      insertData.effort = parseInt(itemData.ease) || 0;
+      insertData.ease_score = parseInt(itemData.ease) || 0;
+    } else if (model === 'Custom') {
+      // For Custom model
+      insertData.value_score = parseInt(itemData.value) || 0;
+      insertData.strategic_alignment = itemData.strategic;
+      insertData.effort = parseInt(itemData.effort) || 0;
+    } else if (model === 'Value vs Effort') {
+      // For Value vs Effort model
+      insertData.value_score = parseInt(itemData.value) || 0;
+      insertData.effort_score = parseInt(itemData.effort) || 0;
+      // Set RICE fields to safe values for compatibility (avoid division by zero)
+      insertData.reach = 1;
+      insertData.impact = 1;
+      insertData.confidence = 1;
+      insertData.effort = 1;
+    }
+
+    console.log('📝 Final insert data:', insertData);
+    
     // Use admin client to bypass RLS for item creation
     const { data, error } = await supabaseAdmin
       .from('project_items')
-      .insert([{
-        title: itemData.title,
-        description: itemData.description,
-        reach: itemData.reach,
-        impact: itemData.impact,
-        confidence: itemData.confidence,
-        effort: itemData.effort,
-        project_id: itemData.project_id,
-        user_id: itemData.user_id,
-        due_date: itemData.due_date || null,
-        item_type: itemData.item_type || 'story'
-      }])
+      .insert([insertData])
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      console.error('❌ Supabase error creating item:', error);
+      throw error;
+    }
+    
+    console.log('✅ Project item created successfully:', data);
     return data;
   } catch (error) {
     console.error('Error creating project item:', error);

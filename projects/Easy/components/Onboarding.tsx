@@ -10,7 +10,7 @@ interface OnboardingProps {
 type Role = 'Founder' | 'Product Manager' | 'Tech Lead' | 'Engineering Manager' | 'Designer' | 'Other';
 type Stage = 'MVP / Pre-seed' | 'Growth' | 'Enterprise';
 type UseCase = 'Roadmap Planning' | 'Bug Tracking' | 'Backlog Grooming' | 'Feature Voting' | 'Other';
-type PriorityMethod = 'RICE' | 'MoSCoW' | 'Kano Model' | 'Custom' | 'No Framework';
+type PriorityMethod = 'RICE' | 'MoSCoW' | 'Custom' | 'No Framework';
 type Industry = 'Software' | 'E-commerce' | 'Mobile' | 'Finance' | 'Healthcare' | 'Education' | 'Retail' | 'Manufacturing' | 'Consulting' | 'Other';
 
 export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
@@ -187,7 +187,6 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
                 {[
                   { id: 'RICE', desc: 'Reach, Impact, Confidence, Effort' },
                   { id: 'MoSCoW', desc: 'Must have, Should have, Could have, Won\'t have' },
-                  { id: 'Kano Model', desc: 'Customer satisfaction analysis' },
                   { id: 'Custom', desc: 'Our own framework' },
                   { id: 'No Framework', desc: 'No formal method yet' }
                 ].map((method) => (

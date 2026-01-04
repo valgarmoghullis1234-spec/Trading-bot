@@ -582,9 +582,7 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   {[
                     { id: 'RICE', name: 'RICE', description: 'Reach, Impact, Confidence, Effort' },
-                    { id: 'WSJF', name: 'WSJF', description: 'Weighted Shortest Job First' },
                     { id: 'MoSCoW', name: 'MoSCoW', description: 'Must, Should, Could, Won\'t' },
-                    { id: 'Kano Model', name: 'Kano Model', description: 'Customer satisfaction analysis' },
                     { id: 'ICE', name: 'ICE', description: 'Impact, Confidence, Ease' },
                     { id: 'Value vs Effort', name: 'Value vs Effort', description: 'Value vs Effort Matrix' }
                   ].map((model) => (

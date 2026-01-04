@@ -2,6 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Project, createProjectItem, getProjectItems, ProjectItem, updateProject } from '../lib/projects';
 import { supabase } from '../lib/supabase';
+import { getModelConfig } from '../lib/prioritizationModels';
+import { DynamicFormFields } from './DynamicFormFields';
+import { DynamicTable } from './DynamicTable';
+import { DynamicItemDetails } from './DynamicItemDetails';
 
 // Menu Icon component
 const MenuIcon = () => (
@@ -27,16 +31,29 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [showExcelUpload, setShowExcelUpload] = useState(false);
   const [isAddingInline, setIsAddingInline] = useState(false);
-  const [inlineFormData, setInlineFormData] = useState({
-    title: '',
-    description: '',
-    reach: '',
-    impact: '',
-    confidence: '',
-    effort: '',
-    itemType: 'story'
-  });
-  const [inlineErrors, setInlineErrors] = useState<Record<string, string>>({});
+  
+  // Get the prioritization model configuration
+  const modelConfig = getModelConfig(project.prioritization_model);
+  
+  // Initialize form data based on model fields
+  const getInitialFormData = () => {
+    const initial: any = {
+      title: '',
+      description: '',
+      dueDate: '',
+      itemType: 'story'
+    };
+    
+    // Add default values for each model field
+    modelConfig.fields.forEach(field => {
+      initial[field.name] = '';
+    });
+    
+    return initial;
+  };
+  
+  const [formData, setFormData] = useState(getInitialFormData());
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [draggedItem, setDraggedItem] = useState<ProjectItem | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
@@ -44,17 +61,10 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   const [selectedItem, setSelectedItem] = useState<ProjectItem | null>(null);
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [uploadSuccess, setUploadSuccess] = useState<string>('');
-  const [formData, setFormData] = useState({
-    title: '',
-    description: '',
-    reach: '',
-    impact: '',
-    confidence: '',
-    effort: '',
-    dueDate: '',
-    itemType: 'story'
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  
+  // Inline form state for quick add
+  const [inlineFormData, setInlineFormData] = useState(getInitialFormData());
+  const [inlineErrors, setInlineErrors] = useState<Record<string, string>>({});
 
   // Load project items
   useEffect(() => {
@@ -87,41 +97,32 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
         
         console.log('User authenticated:', user.id);
         
-        // Convert impact to numeric value
-        const impactMap: { [key: string]: number } = {
-          'low': 1,
-          'medium': 2,
-          'high': 3
+        // Calculate score based on the model
+        const score = modelConfig.calculateScore(formData);
+        
+        // Prepare item data with dynamic fields
+        const itemData: any = {
+          title: formData.title,
+          description: formData.description,
+          project_id: project.id,
+          user_id: user.id,
+          due_date: formData.dueDate,
+          item_type: formData.itemType,
+          rice_score: score // Store the calculated score
         };
         
-        // Convert confidence to decimal
-        const confidenceValue = parseFloat(formData.confidence) / 100;
-        
-        console.log('Creating item with data:', {
-          title: formData.title,
-          description: formData.description,
-          reach: parseInt(formData.reach),
-          impact: impactMap[formData.impact],
-          confidence: confidenceValue,
-          effort: parseInt(formData.effort),
-          project_id: project.id,
-          user_id: user.id,
-          due_date: formData.dueDate,
-          item_type: formData.itemType
+        // Add model-specific fields
+        modelConfig.fields.forEach(field => {
+          if (field.type === 'number') {
+            itemData[field.name] = parseInt(formData[field.name]) || 0;
+          } else {
+            itemData[field.name] = formData[field.name];
+          }
         });
         
-        const newItem = await createProjectItem({
-          title: formData.title,
-          description: formData.description,
-          reach: parseInt(formData.reach),
-          impact: impactMap[formData.impact],
-          confidence: confidenceValue,
-          effort: parseInt(formData.effort),
-          project_id: project.id,
-          user_id: user.id,
-          due_date: formData.dueDate,
-          item_type: formData.itemType
-        });
+        console.log('Creating item with data:', itemData);
+        
+        const newItem = await createProjectItem(itemData, project.prioritization_model);
 
         console.log('Item created successfully:', newItem);
 
@@ -141,16 +142,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
         
         console.log('Closing modal and resetting form');
         setShowNewItem(false);
-        setFormData({
-          title: '',
-          description: '',
-          reach: '',
-          impact: '',
-          confidence: '',
-          effort: '',
-          dueDate: '',
-          itemType: 'story'
-        });
+        setFormData(getInitialFormData());
         setErrors({});
       } catch (error) {
         console.error('Error creating item:', error);
@@ -163,27 +155,24 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     
+    // Validate title
     if (!formData.title.trim()) {
       newErrors.title = 'Item title is required';
     }
     
-    if (!formData.reach || isNaN(parseFloat(formData.reach)) || parseFloat(formData.reach) < 0 || !Number.isInteger(parseFloat(formData.reach))) {
-      newErrors.reach = 'Valid whole number for reach is required';
-    }
+    // Validate dynamic fields based on model
+    modelConfig.fields.forEach(field => {
+      if (field.required && !formData[field.name]) {
+        newErrors[field.name] = `${field.label} is required`;
+      } else if (field.validation && formData[field.name]) {
+        const error = field.validation(formData[field.name]);
+        if (error) {
+          newErrors[field.name] = error;
+        }
+      }
+    });
     
-    if (!formData.impact) {
-      newErrors.impact = 'Impact level is required';
-    }
-    
-    if (!formData.confidence) {
-      newErrors.confidence = 'Confidence level is required';
-    }
-    
-    if (!formData.effort || isNaN(parseFloat(formData.effort)) || parseFloat(formData.effort) < 0 || !Number.isInteger(parseFloat(formData.effort))) {
-      newErrors.effort = 'Valid whole number for effort is required';
-    }
-    
-    // Validate due date is in the future
+    // Validate due date
     if (formData.dueDate) {
       const dueDate = new Date(formData.dueDate);
       const today = new Date();
@@ -847,15 +836,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
           </div>
           <div className="flex items-center gap-3">
             <button
-              onClick={() => setShowExcelUpload(true)}
-              className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white rounded-xl transition-all transform hover:scale-105 shadow-lg"
-            >
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M14,2H6A2,2 0 0,0 4,4V20A2,2 0 0,0 6,22H18A2,2 0 0,0 20,20V8L14,2M18,20H6V4H13V9H18V20Z"/>
-              </svg>
-              Excel Upload
-            </button>
-            <button
               onClick={() => setShowNewItem(true)}
               className="flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white rounded-xl transition-all transform hover:scale-105 shadow-lg"
             >
@@ -993,264 +973,26 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-[#0d1117] border-b border-[#2d3748]">
-                  <tr>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-400">Item Name</th>
-                    <th className="px-3 py-2 text-left text-xs font-medium text-gray-400">Description</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">Type</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">Reach</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">Impact</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">Confidence</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">Effort</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">RICE Score</th>
-                    <th className="px-3 py-2 text-center text-xs font-medium text-gray-400">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#2d3748]">
-                  {filteredItems.map((item, index) => (
-                    <tr 
-                      key={item.id} 
-                      className={`hover:bg-[#0d1117]/50 transition-colors group cursor-move ${
-                        dragOverIndex === index ? 'bg-blue-500/10 border-t-2 border-blue-500' : ''
-                      } ${draggedItem?.id === item.id ? 'opacity-50' : ''}`}
-                      draggable
-                      onDragStart={(e) => handleDragStart(e, item)}
-                      onDragOver={(e) => handleDragOver(e, index)}
-                      onDragLeave={handleDragLeave}
-                      onDrop={(e) => handleDrop(e, index)}
-                      onDragEnd={handleDragEnd}
-                    >
-                      <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <div className="w-5 h-5 bg-gradient-to-br from-blue-500/20 to-purple-500/20 rounded flex items-center justify-center border border-blue-500/30 cursor-grab active:cursor-grabbing">
-                            <svg className="w-2.5 h-2.5 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M10 9h4V6h3l-5-5-5 5h3v3zm-1 1H6V7l-5 5 5 5v-3h3v-4zm14 2l-5-5v3h-3v4h3v3l5-5zm-9 3h-4v3H7l5 5 5-5h-3v-3z"/>
-                            </svg>
-                          </div>
-                          <span className="text-xs font-bold text-blue-400">{index + 1}</span>
-                          <p className="font-medium text-white group-hover:text-blue-400 transition-colors text-xs truncate max-w-[150px] cursor-pointer hover:underline"
-                           onClick={() => openItemModal(item)}>
-                            {item.title}
-                          </p>
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">
-                        <p className="text-xs text-gray-400 truncate max-w-[100px]">{item.description}</p>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <span className={`px-1.5 py-0.5 rounded text-xs font-bold border ${
-                          item.item_type === 'story' ? 'bg-blue-500/20 text-blue-400 border-blue-500/30' :
-                          item.item_type === 'bug' ? 'bg-red-500/20 text-red-400 border-red-500/30' :
-                          item.item_type === 'feature' ? 'bg-green-500/20 text-green-400 border-green-500/30' :
-                          item.item_type === 'task' ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' :
-                          'bg-purple-500/20 text-purple-400 border-purple-500/30'
-                        }`}>
-                          {item.item_type || 'story'}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <span className="px-1.5 py-0.5 bg-blue-500/20 text-blue-400 rounded text-xs border border-blue-500/30">
-                          {item.reach}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-400 rounded text-xs border border-purple-500/30">
-                          {getImpactLabel(item.impact)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <span className="px-1.5 py-0.5 bg-green-500/20 text-green-400 rounded text-xs border border-green-500/30">
-                          {getConfidenceLabel(item.confidence)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <span className="px-1.5 py-0.5 bg-orange-500/20 text-orange-400 rounded text-xs border border-orange-500/30">
-                          {item.effort}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        {(() => {
-                          const riceScore = calculateRICEScore(item);
-                          return (
-                            <div className="flex items-center justify-center gap-1">
-                              <span className={`px-2 py-0.5 bg-gradient-to-r ${getUrgencyColor(riceScore.urgencyLevel)} text-white rounded text-xs font-bold ${
-                                riceScore.hasUrgency ? 'shadow-sm' : ''
-                              }`}>
-                                {riceScore.score}
-                              </span>
-                              {riceScore.hasUrgency && (
-                                <div className="w-2 h-2 rounded-full bg-orange-400 animate-pulse" title="Urgency applied"></div>
-                              )}
-                            </div>
-                          );
-                        })()}
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <div className="relative">
-                          <button 
-                            onClick={() => setActiveDropdown(activeDropdown === item.id ? null : item.id)}
-                            className="p-0.5 rounded hover:bg-[#0d1117] transition-colors group"
-                          >
-                            <svg className="w-3.5 h-3.5 text-gray-400 group-hover:text-white" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-                            </svg>
-                          </button>
-                          
-                          {activeDropdown === item.id && (
-                            <div className="absolute right-0 top-full mt-1 w-48 bg-[#1a1f2e] border border-[#2d3748] rounded-lg shadow-lg z-50">
-                              <button
-                                onClick={() => openDeleteModal(item)}
-                                className="w-full px-4 py-3 text-left text-red-400 hover:bg-[#0d1117] transition-colors flex items-center gap-3"
-                              >
-                                <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                                  <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
-                                </svg>
-                                Delete Item
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                  
-                  {/* Inline Add Form Row */}
-                  {isAddingInline && (
-                    <tr className="bg-[#0d1117]/30">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 bg-gradient-to-br from-green-500/20 to-emerald-500/20 rounded-lg flex items-center justify-center border border-green-500/30">
-                            <svg className="w-4 h-4 text-green-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
-                            </svg>
-                          </div>
-                          <input
-                            type="text"
-                            placeholder="Item title..."
-                            value={inlineFormData.title}
-                            onChange={(e) => handleInlineFormChange('title', e.target.value)}
-                            className={`flex-1 px-3 py-2 bg-[#1a1f2e] border rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 ${
-                              inlineErrors.title ? 'border-red-500' : 'border-[#2d3748]'
-                            }`}
-                          />
-                        </div>
-                        {inlineErrors.title && (
-                          <p className="text-red-400 text-xs mt-1 ml-11">{inlineErrors.title}</p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4">
-                        <input
-                          type="text"
-                          placeholder="Description..."
-                          value={inlineFormData.description}
-                          onChange={(e) => handleInlineFormChange('description', e.target.value)}
-                          className="w-full px-3 py-2 bg-[#1a1f2e] border border-[#2d3748] rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500"
-                        />
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <select
-                          value={inlineFormData.itemType}
-                          onChange={(e) => handleInlineFormChange('itemType', e.target.value)}
-                          className="px-3 py-2 bg-[#1a1f2e] border border-[#2d3748] rounded-lg text-white focus:outline-none focus:border-blue-500"
-                        >
-                          <option value="story">Story</option>
-                          <option value="bug">Bug</option>
-                          <option value="feature">Feature</option>
-                          <option value="task">Task</option>
-                        </select>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <input
-                          type="number"
-                          placeholder="0"
-                          value={inlineFormData.reach}
-                          onChange={(e) => handleInlineFormChange('reach', e.target.value)}
-                          className={`w-20 px-3 py-2 bg-[#1a1f2e] border rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-center ${
-                            inlineErrors.reach ? 'border-red-500' : 'border-[#2d3748]'
-                          }`}
-                        />
-                        {inlineErrors.reach && (
-                          <p className="text-red-400 text-xs mt-1">{inlineErrors.reach}</p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <select
-                          value={inlineFormData.impact}
-                          onChange={(e) => handleInlineFormChange('impact', e.target.value)}
-                          className={`px-3 py-2 bg-[#1a1f2e] border rounded-lg text-white focus:outline-none focus:border-blue-500 ${
-                            inlineErrors.impact ? 'border-red-500' : 'border-[#2d3748]'
-                          }`}
-                        >
-                          <option value="">Select</option>
-                          <option value="low">Low</option>
-                          <option value="medium">Medium</option>
-                          <option value="high">High</option>
-                        </select>
-                        {inlineErrors.impact && (
-                          <p className="text-red-400 text-xs mt-1">{inlineErrors.impact}</p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <select
-                          value={inlineFormData.confidence}
-                          onChange={(e) => handleInlineFormChange('confidence', e.target.value)}
-                          className={`px-3 py-2 bg-[#1a1f2e] border rounded-lg text-white focus:outline-none focus:border-blue-500 ${
-                            inlineErrors.confidence ? 'border-red-500' : 'border-[#2d3748]'
-                          }`}
-                        >
-                          <option value="">Select</option>
-                          <option value="50">50%</option>
-                          <option value="75">75%</option>
-                          <option value="85">85%</option>
-                          <option value="95">95%</option>
-                          <option value="100">100%</option>
-                        </select>
-                        {inlineErrors.confidence && (
-                          <p className="text-red-400 text-xs mt-1">{inlineErrors.confidence}</p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <input
-                          type="number"
-                          placeholder="0"
-                          value={inlineFormData.effort}
-                          onChange={(e) => handleInlineFormChange('effort', e.target.value)}
-                          className={`w-20 px-3 py-2 bg-[#1a1f2e] border rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-blue-500 text-center ${
-                            inlineErrors.effort ? 'border-red-500' : 'border-[#2d3748]'
-                          }`}
-                        />
-                        {inlineErrors.effort && (
-                          <p className="text-red-400 text-xs mt-1">{inlineErrors.effort}</p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className="px-4 py-2 bg-gradient-to-r from-green-500/20 to-emerald-500/20 text-green-400 rounded-xl text-sm font-bold border border-green-500/30">
-                          Calculated
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-center">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            onClick={handleInlineSubmit}
-                            className="px-3 py-1 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors text-sm"
-                          >
-                            Save
-                          </button>
-                          <button
-                            onClick={cancelInlineForm}
-                            className="px-3 py-1 bg-gray-500 hover:bg-gray-600 text-white rounded-lg transition-colors text-sm"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <DynamicTable
+              items={filteredItems}
+              project={project}
+              onOpenItemModal={openItemModal}
+              onEditItem={(item) => {
+                // TODO: Implement edit functionality
+                console.log('Edit item:', item);
+              }}
+              onDeleteItem={(item) => {
+                // TODO: Implement delete functionality
+                console.log('Delete item:', item);
+              }}
+              dragOverIndex={dragOverIndex}
+              draggedItem={draggedItem}
+              onDragStart={handleDragStart}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onDragEnd={handleDragEnd}
+            />
           )}
         </div>
       </div>
@@ -1303,86 +1045,23 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Reach *</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={formData.reach}
-                    onChange={(e) => setFormData(prev => ({ ...prev, reach: e.target.value }))}
-                    className={`w-full px-4 py-3 bg-[#0d1117] border rounded-xl focus:outline-none focus:border-blue-500 transition-colors ${
-                      errors.reach ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                    placeholder="0"
-                  />
-                  {errors.reach && (
-                    <p className="text-red-400 text-sm mt-1">{errors.reach}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Impact *</label>
-                  <select
-                    value={formData.impact}
-                    onChange={(e) => setFormData(prev => ({ ...prev, impact: e.target.value }))}
-                    className={`w-full px-4 py-3 bg-[#0d1117] border rounded-xl focus:outline-none focus:border-blue-500 transition-colors ${
-                      errors.impact ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                  >
-                    <option value="">Select Impact</option>
-                    <option value="low">Low (1)</option>
-                    <option value="medium">Medium (2)</option>
-                    <option value="high">High (3)</option>
-                  </select>
-                  {errors.impact && (
-                    <p className="text-red-400 text-sm mt-1">{errors.impact}</p>
-                  )}
-                </div>
+              {/* Dynamic Form Fields Based on Prioritization Model */}
+              <div className="mb-6">
+                <h3 className="text-lg font-semibold text-white mb-4">
+                  {modelConfig.name} Parameters
+                </h3>
+                <p className="text-sm text-gray-400 mb-4">
+                  {modelConfig.description}
+                </p>
+                <DynamicFormFields
+                  modelConfig={modelConfig}
+                  formData={formData}
+                  setFormData={setFormData}
+                  errors={errors}
+                />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Confidence *</label>
-                  <select
-                    value={formData.confidence}
-                    onChange={(e) => setFormData(prev => ({ ...prev, confidence: e.target.value }))}
-                    className={`w-full px-4 py-3 bg-[#0d1117] border rounded-xl focus:outline-none focus:border-blue-500 transition-colors ${
-                      errors.confidence ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                  >
-                    <option value="">Select Confidence</option>
-                    <option value="25">25%</option>
-                    <option value="50">50%</option>
-                    <option value="75">75%</option>
-                    <option value="100">100%</option>
-                  </select>
-                  {errors.confidence && (
-                    <p className="text-red-400 text-sm mt-1">{errors.confidence}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Effort *</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={formData.effort}
-                    onChange={(e) => setFormData(prev => ({ ...prev, effort: e.target.value }))}
-                    className={`w-full px-4 py-3 bg-[#0d1117] border rounded-xl focus:outline-none focus:border-blue-500 transition-colors ${
-                      errors.effort ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                    placeholder="0"
-                  />
-                  {errors.effort && (
-                    <p className="text-red-400 text-sm mt-1">{errors.effort}</p>
-                  )}
-                </div>
-              </div>
-
-              {/* New Fields */}
+              {/* Additional Fields */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium mb-2 text-gray-300">Due Date</label>
@@ -1700,68 +1379,11 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                 </div>
               </div>
 
-              {/* RICE Components */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Reach</label>
-                  <div className="px-4 py-3 bg-[#0d1117] border border-[#2d3748] rounded-xl text-center">
-                    <span className="text-white font-bold">{selectedItem.reach}</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Impact</label>
-                  <div className="px-4 py-3 bg-[#0d1117] border border-[#2d3748] rounded-xl text-center">
-                    <span className="text-white font-bold">{getImpactLabel(selectedItem.impact)}</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Confidence</label>
-                  <div className="px-4 py-3 bg-[#0d1117] border border-[#2d3748] rounded-xl text-center">
-                    <span className="text-white font-bold">{getConfidenceLabel(selectedItem.confidence)}</span>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Effort</label>
-                  <div className="px-4 py-3 bg-[#0d1117] border border-[#2d3748] rounded-xl text-center">
-                    <span className="text-white font-bold">{selectedItem.effort}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Due Date and RICE Score */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">Due Date</label>
-                  <div className="px-4 py-3 bg-[#0d1117] border border-[#2d3748] rounded-xl text-white">
-                    {selectedItem.due_date ? new Date(selectedItem.due_date).toLocaleDateString() : 'No due date set'}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium mb-2 text-gray-300">RICE Score</label>
-                  <div className="px-4 py-3 bg-[#0d1117] border border-[#2d3748] rounded-xl">
-                    {(() => {
-                      const riceScore = calculateRICEScore(selectedItem);
-                      return (
-                        <div className="flex items-center justify-center gap-2">
-                          <span className={`px-3 py-1 bg-gradient-to-r ${getUrgencyColor(riceScore.urgencyLevel)} text-white rounded-lg text-sm font-bold`}>
-                            {riceScore.score}
-                          </span>
-                          {riceScore.hasUrgency && (
-                            <div className="flex items-center gap-1">
-                              <div className="w-2 h-2 rounded-full bg-orange-400 animate-pulse"></div>
-                              <span className="text-xs text-orange-400">Urgency Applied</span>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
+              {/* Dynamic Model Fields */}
+              <DynamicItemDetails 
+                item={selectedItem}
+                project={project}
+              />
 
               {/* Created Information */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
