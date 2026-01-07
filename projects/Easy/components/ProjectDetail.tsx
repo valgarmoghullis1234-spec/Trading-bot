@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Project, createProjectItem, getProjectItems, ProjectItem, updateProject } from '../lib/projects';
 import { supabase } from '../lib/supabase';
 import { getModelConfig } from '../lib/prioritizationModels';
+import { calculateAIScore, applyAIScoresToFormData } from '../lib/aiScoring';
 import { DynamicFormFields } from './DynamicFormFields';
 import { DynamicTable } from './DynamicTable';
 import { DynamicItemDetails } from './DynamicItemDetails';
@@ -31,6 +32,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [showExcelUpload, setShowExcelUpload] = useState(false);
   const [isAddingInline, setIsAddingInline] = useState(false);
+  const [isCalculatingAI, setIsCalculatingAI] = useState(false);
+  const [aiSuggestions, setAiSuggestions] = useState(null);
   
   // Get the prioritization model configuration
   const modelConfig = getModelConfig(project.prioritization_model);
@@ -62,6 +65,10 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [uploadSuccess, setUploadSuccess] = useState<string>('');
   
+  // Sorting state
+  const [sortBy, setSortBy] = useState<string>('manual');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  
   // Inline form state for quick add
   const [inlineFormData, setInlineFormData] = useState(getInitialFormData());
   const [inlineErrors, setInlineErrors] = useState<Record<string, string>>({});
@@ -84,6 +91,60 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
 
     loadItems();
   }, [project?.id]);
+
+  // Handle Escape key to close modal
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && showNewItem) {
+        setShowNewItem(false);
+        setFormData(getInitialFormData());
+        setErrors({});
+        setAiSuggestions(null);
+      }
+    };
+
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showNewItem]);
+
+  const calculateAIScores = async () => {
+    if (!formData.title.trim() || !formData.description.trim()) {
+      setErrors({ title: 'Title and description are required for AI calculation' });
+      return;
+    }
+
+    setIsCalculatingAI(true);
+    setAiSuggestions(null);
+
+    try {
+      const aiResponse = await calculateAIScore({
+        title: formData.title,
+        description: formData.description,
+        model: project.prioritization_model,
+        projectContext: {
+          name: project.name,
+          description: project.description,
+          app_type: project.app_type,
+          business_model: project.business_model,
+          technology_stack: project.technology_stack
+        }
+      });
+
+      setAiSuggestions(aiResponse);
+      
+      // Auto-fill form with AI suggestions
+      const aiFormData = applyAIScoresToFormData(aiResponse, project.prioritization_model);
+      setFormData(prev => ({ ...prev, ...aiFormData }));
+
+    } catch (error) {
+      console.error('AI calculation error:', error);
+      setErrors({ title: 'Failed to calculate AI scores. Please try manual entry.' });
+    } finally {
+      setIsCalculatingAI(false);
+    }
+  };
 
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,6 +176,14 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
         modelConfig.fields.forEach(field => {
           if (field.type === 'number') {
             itemData[field.name] = parseInt(formData[field.name]) || 0;
+          } else if (field.name === 'impact' && project.prioritization_model === 'RICE') {
+            // Convert impact string to number for RICE model
+            const impactMap: { [key: string]: number } = { low: 1, medium: 2, high: 3 };
+            itemData[field.name] = impactMap[formData[field.name]] || 1;
+          } else if (field.name === 'confidence') {
+            // Convert confidence percentage to decimal for storage
+            const confidenceValue = parseFloat(formData[field.name]) / 100;
+            itemData[field.name] = confidenceValue;
           } else {
             itemData[field.name] = formData[field.name];
           }
@@ -196,7 +265,9 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   };
 
   const getConfidenceLabel = (confidence: number) => {
-    return `${Math.round(confidence * 100)}%`;
+    // Confidence is stored as decimal (0-1), convert to percentage for display
+    const confidencePercent = confidence * 100;
+    return `${Math.round(confidencePercent)}%`;
   };
 
   const calculateRICEScore = (item: ProjectItem) => {
@@ -454,8 +525,8 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
       newErrors.impact = 'Impact level is required';
     }
     
-    if (!inlineFormData.confidence) {
-      newErrors.confidence = 'Confidence level is required';
+    if (!inlineFormData.confidence || isNaN(parseFloat(inlineFormData.confidence)) || parseFloat(inlineFormData.confidence) < 0 || parseFloat(inlineFormData.confidence) > 100) {
+      newErrors.confidence = 'Confidence must be between 0-100';
     }
     
     if (!inlineFormData.effort || isNaN(parseFloat(inlineFormData.effort)) || parseFloat(inlineFormData.effort) < 0 || !Number.isInteger(parseFloat(inlineFormData.effort))) {
@@ -561,20 +632,44 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
     
     if (!draggedItem) return;
     
-    const draggedIndex = items.findIndex(item => item.id === draggedItem.id);
-    if (draggedIndex === dropIndex) return;
+    // Get the current filtered items (what's actually displayed in the table)
+    const filtered = selectedFilter === 'all' 
+      ? items 
+      : items.filter(item => item.item_type === selectedFilter);
     
-    // Reorder items
-    const newItems = [...items];
-    newItems.splice(draggedIndex, 1);
-    newItems.splice(dropIndex, 0, draggedItem);
+    // Find the dragged item in the filtered items
+    const draggedIndex = filtered.findIndex(item => item.id === draggedItem.id);
     
-    setItems(newItems);
+    // Use the visual positions directly - if they're different, reorder
+    if (draggedIndex === dropIndex) {
+      return;
+    }
+    
+    // Reorder the filtered items using the visual positions
+    const newFilteredItems = [...filtered];
+    const draggedItemFromList = newFilteredItems[draggedIndex];
+    
+    // Remove from old position and insert at new position
+    newFilteredItems.splice(draggedIndex, 1);
+    newFilteredItems.splice(dropIndex, 0, draggedItemFromList);
+    
+    // Update the main items array to reflect the new order
+    // First, remove the dragged item from its original position in the main array
+    const newItems = items.filter(item => item.id !== draggedItem.id);
+    
+    // Then, insert all items back in the new order
+    // Items not in filtered list keep their relative order
+    const nonFilteredItems = items.filter(item => !filtered.some(fItem => fItem.id === item.id));
+    
+    // Combine non-filtered items with reordered filtered items
+    const finalItems = [...nonFilteredItems, ...newFilteredItems];
+    
+    setItems(finalItems);
     setDraggedItem(null);
     
     // TODO: Save new order to database
     // This would require adding a position/order column to the database
-    console.log('Items reordered:', newItems.map((item, index) => ({ id: item.id, position: index })));
+    console.log('Items reordered:', finalItems.map((item, index) => ({ id: item.id, position: index })));
   };
 
   const handleDragEnd = () => {
@@ -583,14 +678,97 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   };
 
   // Filter items based on selected filter
-  const filteredItems = selectedFilter === 'all' 
-    ? items 
-    : items.filter(item => item.item_type === selectedFilter);
+  const filteredItems = useMemo(() => {
+    let filtered = selectedFilter === 'all' 
+      ? items 
+      : items.filter(item => item.item_type === selectedFilter);
+    
+    // Sort items based on selected sort field and order
+    // Skip sorting if sortBy is 'manual' to preserve drag and drop order
+    if (sortBy !== 'manual') {
+      filtered = [...filtered].sort((a, b) => {
+        let aValue: any, bValue: any;
+        
+        // Get the values to compare
+        switch (sortBy) {
+          case 'rice_score':
+            aValue = calculateRICEScore(a).score;
+            bValue = calculateRICEScore(b).score;
+            break;
+          case 'reach':
+            aValue = a.reach || 0;
+            bValue = b.reach || 0;
+            break;
+          case 'impact':
+            aValue = a.impact || 0;
+            bValue = b.impact || 0;
+            break;
+          case 'confidence':
+            aValue = a.confidence || 0;
+            bValue = b.confidence || 0;
+            break;
+          case 'effort':
+            aValue = a.effort || 0;
+            bValue = b.effort || 0;
+            break;
+          case 'title':
+            aValue = a.title || '';
+            bValue = b.title || '';
+            break;
+          case 'created_at':
+            aValue = new Date(a.created_at || 0);
+            bValue = new Date(b.created_at || 0);
+            break;
+          default:
+            aValue = a[sortBy] || 0;
+            bValue = b[sortBy] || 0;
+        }
+        
+        // Handle string comparison
+        if (typeof aValue === 'string' && typeof bValue === 'string') {
+          return sortOrder === 'asc' 
+            ? aValue.localeCompare(bValue)
+            : bValue.localeCompare(aValue);
+        }
+        
+        // Handle numeric comparison
+        if (aValue < bValue) return sortOrder === 'asc' ? -1 : 1;
+        if (aValue > bValue) return sortOrder === 'asc' ? 1 : -1;
+        return 0;
+      });
+    }
+    
+    return filtered;
+  }, [items, selectedFilter, sortBy, sortOrder]);
 
   // Get item counts for filters
   const getItemCount = (type: string) => {
     if (type === 'all') return items.length;
     return items.filter(item => item.item_type === type).length;
+  };
+
+  // Get sort label for display
+  const getSortLabel = () => {
+    switch (sortBy) {
+      case 'manual':
+        return 'Manual Order (Drag & Drop)';
+      case 'rice_score':
+        return sortOrder === 'desc' ? 'RICE Score (High to Low)' : 'RICE Score (Low to High)';
+      case 'reach':
+        return sortOrder === 'desc' ? 'Reach (High to Low)' : 'Reach (Low to High)';
+      case 'impact':
+        return sortOrder === 'desc' ? 'Impact (High to Low)' : 'Impact (Low to High)';
+      case 'confidence':
+        return sortOrder === 'desc' ? 'Confidence (High to Low)' : 'Confidence (Low to High)';
+      case 'effort':
+        return sortOrder === 'desc' ? 'Effort (High to Low)' : 'Effort (Low to High)';
+      case 'title':
+        return sortOrder === 'asc' ? 'Title (A-Z)' : 'Title (Z-A)';
+      case 'created_at':
+        return sortOrder === 'desc' ? 'Created Date (Newest)' : 'Created Date (Oldest)';
+      default:
+        return sortBy;
+    }
   };
 
   // Close dropdown when clicking outside
@@ -882,7 +1060,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                     color: 'green',
                     icon: (
                       <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
-                        <path d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,6A6,6 0 0,0 6,12A6,6 0 0,0 12,18A6,6 0 0,0 18,12A6,6 0 0,0 12,Z"/>
+                        <path d="M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M12,20A8,8 0 0,1 4,12A8,8 0 0,1 12,4A8,8 0 0,1 20,12A8,8 0 0,1 12,20M12,6A6,6 0 0,0 6,12A6,6 0 0,0 12,18A6,6 0 0,0 18,12A6,6 0 0,0 12,6Z"/>
                       </svg>
                     )
                   },
@@ -943,15 +1121,313 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                   </svg>
                   Quick Add
                 </button>
-                <span className="px-3 py-1 bg-blue-500/20 text-blue-400 rounded-lg text-sm border border-blue-500/30">
-                  RICE Scoring
-                </span>
-                <span className="text-gray-400 text-sm">
-                  Sorted by priority
-                </span>
+                
+                {/* Sort Dropdown */}
+                <div className="relative">
+                  <button
+                    onClick={() => setActiveDropdown(activeDropdown === 'sort' ? null : 'sort')}
+                    className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-gray-600 to-gray-700 hover:from-gray-700 hover:to-gray-800 text-white rounded-lg transition-all text-sm font-medium"
+                  >
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M3,18H21V16H3V18M3,6V8H21V6H3M3,13H21V11H3V13Z"/>
+                    </svg>
+                    Sort by
+                    <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M7,10L12,15L17,10H7Z"/>
+                    </svg>
+                  </button>
+                  
+                  {activeDropdown === 'sort' && (
+                    <div className="absolute right-0 mt-2 w-56 bg-[#1a1f2e] border border-[#2d3748] rounded-xl shadow-2xl z-50 overflow-hidden">
+                      <div className="p-2">
+                        <div className="text-xs font-medium text-gray-400 px-3 py-2 uppercase tracking-wider">
+                          Sort Options
+                        </div>
+                        
+                        {/* Manual Order */}
+                        <button
+                          onClick={() => { setSortBy('manual'); setSortOrder('asc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'manual'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Manual Order (Drag & Drop)</span>
+                          {sortBy === 'manual' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M3,18H21V16H3V18M3,6V8H21V6H3M3,13H21V11H3V13Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* RICE Score */}
+                        <button
+                          onClick={() => { setSortBy('rice_score'); setSortOrder('desc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'rice_score' && sortOrder === 'desc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>RICE Score</span>
+                          {sortBy === 'rice_score' && sortOrder === 'desc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,14L12,9L17,14H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* RICE Score (Asc) */}
+                        <button
+                          onClick={() => { setSortBy('rice_score'); setSortOrder('asc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'rice_score' && sortOrder === 'asc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>RICE Score (Low to High)</span>
+                          {sortBy === 'rice_score' && sortOrder === 'asc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,10L12,15L17,10H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* Reach */}
+                        <button
+                          onClick={() => { setSortBy('reach'); setSortOrder('desc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'reach' && sortOrder === 'desc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Reach</span>
+                          {sortBy === 'reach' && sortOrder === 'desc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,14L12,9L17,14H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* Impact */}
+                        <button
+                          onClick={() => { setSortBy('impact'); setSortOrder('desc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'impact' && sortOrder === 'desc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Impact</span>
+                          {sortBy === 'impact' && sortOrder === 'desc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,14L12,9L17,14H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* Confidence */}
+                        <button
+                          onClick={() => { setSortBy('confidence'); setSortOrder('desc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'confidence' && sortOrder === 'desc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Confidence</span>
+                          {sortBy === 'confidence' && sortOrder === 'desc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,14L12,9L17,14H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* Effort */}
+                        <button
+                          onClick={() => { setSortBy('effort'); setSortOrder('asc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'effort' && sortOrder === 'asc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Effort (Low to High)</span>
+                          {sortBy === 'effort' && sortOrder === 'asc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,10L12,15L17,10H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* Title */}
+                        <button
+                          onClick={() => { setSortBy('title'); setSortOrder('asc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'title' && sortOrder === 'asc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Title (A-Z)</span>
+                          {sortBy === 'title' && sortOrder === 'asc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,10L12,15L17,10H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                        
+                        {/* Created Date */}
+                        <button
+                          onClick={() => { setSortBy('created_at'); setSortOrder('desc'); setActiveDropdown(null); }}
+                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                            sortBy === 'created_at' && sortOrder === 'desc'
+                              ? 'bg-blue-500/20 text-blue-300'
+                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                          }`}
+                        >
+                          <span>Created Date</span>
+                          {sortBy === 'created_at' && sortOrder === 'desc' && (
+                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                              <path d="M7,14L12,9L17,14H7Z"/>
+                            </svg>
+                          )}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
+
+          {/* Inline Quick Add Form */}
+          {isAddingInline && (
+            <div className="border-b border-[#2d3748]/50 bg-gradient-to-r from-[#0d1117]/50 to-[#1a1f2e]/50 p-6">
+              <div className="flex items-center gap-4 mb-4">
+                <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center shadow-lg">
+                  <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+                  </svg>
+                </div>
+                <h3 className="text-lg font-bold bg-gradient-to-r from-blue-400 to-purple-400 bg-clip-text text-transparent">
+                  Quick Add Item
+                </h3>
+                <button
+                  onClick={cancelInlineForm}
+                  className="ml-auto p-2 rounded-lg bg-[#0d1117] hover:bg-[#1a1f2e] transition-all border border-[#2d3748]"
+                >
+                  <svg className="w-4 h-4 text-gray-400" fill="currentColor" viewBox="0 0 24 24">
+                    <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                  </svg>
+                </button>
+              </div>
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div>
+                  <label className="block text-xs font-medium mb-2 text-gray-300">Title *</label>
+                  <input
+                    type="text"
+                    value={inlineFormData.title}
+                    onChange={(e) => handleInlineFormChange('title', e.target.value)}
+                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                      inlineErrors.title ? 'border-red-500' : 'border-[#2d3748]'
+                    }`}
+                    placeholder="Item title"
+                  />
+                  {inlineErrors.title && (
+                    <p className="text-red-400 text-xs mt-1">{inlineErrors.title}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium mb-2 text-gray-300">Reach *</label>
+                  <input
+                    type="text"
+                    value={inlineFormData.reach}
+                    onChange={(e) => handleInlineFormChange('reach', e.target.value)}
+                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                      inlineErrors.reach ? 'border-red-500' : 'border-[#2d3748]'
+                    }`}
+                    placeholder="1000"
+                  />
+                  {inlineErrors.reach && (
+                    <p className="text-red-400 text-xs mt-1">{inlineErrors.reach}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium mb-2 text-gray-300">Impact *</label>
+                  <select
+                    value={inlineFormData.impact}
+                    onChange={(e) => handleInlineFormChange('impact', e.target.value)}
+                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                      inlineErrors.impact ? 'border-red-500' : 'border-[#2d3748]'
+                    }`}
+                  >
+                    <option value="">Select</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                  {inlineErrors.impact && (
+                    <p className="text-red-400 text-xs mt-1">{inlineErrors.impact}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium mb-2 text-gray-300">Confidence (%) *</label>
+                  <input
+                    type="text"
+                    value={inlineFormData.confidence}
+                    onChange={(e) => handleInlineFormChange('confidence', e.target.value)}
+                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                      inlineErrors.confidence ? 'border-red-500' : 'border-[#2d3748]'
+                    }`}
+                    placeholder="75"
+                  />
+                  {inlineErrors.confidence && (
+                    <p className="text-red-400 text-xs mt-1">{inlineErrors.confidence}</p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium mb-2 text-gray-300">Effort *</label>
+                  <input
+                    type="text"
+                    value={inlineFormData.effort}
+                    onChange={(e) => handleInlineFormChange('effort', e.target.value)}
+                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                      inlineErrors.effort ? 'border-red-500' : 'border-[#2d3748]'
+                    }`}
+                    placeholder="5"
+                  />
+                  {inlineErrors.effort && (
+                    <p className="text-red-400 text-xs mt-1">{inlineErrors.effort}</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 mt-4">
+                <button
+                  onClick={handleInlineSubmit}
+                  className="px-4 py-2 bg-gradient-to-r from-blue-500 to-purple-600 hover:from-blue-600 hover:to-purple-700 text-white rounded-lg transition-all text-sm font-medium"
+                >
+                  Add Item
+                </button>
+                <button
+                  onClick={cancelInlineForm}
+                  className="px-4 py-2 bg-[#0d1117] hover:bg-[#1a1f2e] text-gray-300 rounded-lg transition-all text-sm border border-[#2d3748]"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
           {items.length === 0 ? (
             <div className="p-12 text-center">
               <div className="w-20 h-20 bg-gradient-to-br from-blue-500/20 to-purple-500/20 rounded-2xl flex items-center justify-center mx-auto mb-6 border border-blue-500/30">
@@ -1044,6 +1520,55 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                   placeholder="Enter item description"
                 />
               </div>
+
+              {/* AI Scoring Button */}
+              <div className="flex items-center gap-4 mb-6">
+                <button
+                  type="button"
+                  onClick={calculateAIScores}
+                  disabled={isCalculatingAI || !formData.title.trim() || !formData.description.trim()}
+                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+                >
+                  {isCalculatingAI ? (
+                    <>
+                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                      Calculating AI Scores...
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-lg">🤖</span>
+                      Calculate AI Scores
+                    </>
+                  )}
+                </button>
+                
+                {aiSuggestions && (
+                  <div className="text-sm text-green-400 flex items-center gap-2">
+                    <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                      <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                    </svg>
+                    AI scores calculated and applied
+                  </div>
+                )}
+              </div>
+
+              {/* AI Reasoning Display */}
+              {aiSuggestions && (
+                <div className="mb-6 p-4 bg-purple-900/20 border border-purple-600/30 rounded-lg">
+                  <h4 className="text-sm font-semibold text-purple-300 mb-3 flex items-center gap-2">
+                    <span className="text-lg">🧠</span>
+                    AI Analysis & Reasoning
+                  </h4>
+                  <div className="space-y-2 text-sm">
+                    {Object.entries(aiSuggestions.reasoning).map(([key, reasoning]) => (
+                      <div key={key} className="flex gap-2">
+                        <span className="text-purple-400 capitalize font-medium">{key}:</span>
+                        <span className="text-gray-300">{reasoning}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Dynamic Form Fields Based on Prioritization Model */}
               <div className="mb-6">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { createProject, getUserProjects, Project } from '../lib/projects';
 import { ProjectDetail } from './ProjectDetail';
@@ -168,19 +168,38 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
     }));
   };
 
+  // Calculate dynamic statistics
+  const weekStats = useMemo(() => {
+    return projects.reduce((stats, project) => {
+      const itemsThisWeek = (project.items_this_week || 0);
+      const itemsDueSoon = (project.items_due_soon || 0);
+      const highPriorityItems = (project.high_priority_items || 0);
+      
+      return {
+        itemsThisWeek: stats.itemsThisWeek + itemsThisWeek,
+        dueSoon: stats.dueSoon + itemsDueSoon,
+        topPriority: stats.topPriority + highPriorityItems
+      };
+    }, {
+      itemsThisWeek: 0,
+      dueSoon: 0,
+      topPriority: 0
+    });
+  }, [projects]);
+
   return (
     <div className="min-h-screen bg-background-dark text-white">
       <div className="flex min-h-screen">
         {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} h-screen bg-card-dark border-r border-border-dark transition-all duration-300 flex flex-col`}>
+        <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} h-screen bg-gradient-to-b from-card-dark to-[#0d1117] border-r border-border-dark transition-all duration-300 flex flex-col`}>
           {/* Sidebar Header */}
-          <div className="px-6 py-4 border-b border-border-dark">
+          <div className="px-6 py-4 border-b border-border-dark/50">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-                <span className="text-white font-bold text-sm">P</span>
+              <div className="w-10 h-10 bg-gradient-to-br from-primary to-primary/80 rounded-xl flex items-center justify-center shadow-lg">
+                <span className="text-white font-bold text-lg">P</span>
               </div>
               {sidebarOpen && (
-                <h2 className="text-xl font-bold">Prioritize</h2>
+                <h2 className="text-xl font-bold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">Prioritize</h2>
               )}
             </div>
           </div>
@@ -189,47 +208,41 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
           <nav className="flex-1 p-4 space-y-2">
             <button
               onClick={() => setSelectedProject(null)}
-              className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors w-full text-left ${
-                selectedProject ? 'hover:bg-card-dark/50 text-gray-400 hover:text-white' : 'bg-primary/10 text-primary'
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 w-full text-left ${
+                selectedProject 
+                  ? 'hover:bg-card-dark/50 text-gray-400 hover:text-white hover:shadow-lg' 
+                  : 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary border border-primary/30 shadow-lg shadow-primary/10'
               }`}
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>
               </svg>
-              {sidebarOpen && <span>Dashboard</span>}
+              {sidebarOpen && <span className="font-medium">Dashboard</span>}
             </button>
             <button
-              onClick={() => onViewChange && onViewChange('projects')}
-              className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors w-full text-left ${
-                selectedProject ? 'bg-primary/10 text-primary' : 'hover:bg-card-dark/50 text-gray-400 hover:text-white'
+              onClick={() => setShowCreateProject(true)}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 ${
+                showCreateProject 
+                  ? 'bg-gradient-to-r from-primary to-primary/80 text-white shadow-lg shadow-primary/10' 
+                  : 'hover:bg-card-dark/50 text-gray-400 hover:text-white hover:shadow-lg'
               }`}
             >
               <FolderIcon />
-              {sidebarOpen && <span>Projects</span>}
+              {sidebarOpen && <span className="font-medium">Projects</span>}
             </button>
-            <a href="#" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-card-dark/50 text-gray-400 hover:text-white transition-colors">
-              <ListIcon />
-              {sidebarOpen && <span>Backlog</span>}
-            </a>
-            <a href="#" className="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-card-dark/50 text-gray-400 hover:text-white transition-colors">
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/>
-              </svg>
-              {sidebarOpen && <span>Settings</span>}
-            </a>
           </nav>
 
           {/* Sidebar Footer */}
-          <div className="p-4 border-t border-border-dark">
+          <div className="p-4 border-t border-border-dark/50">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 bg-gray-600 rounded-full flex items-center justify-center">
-                <span className="text-sm font-medium">
+              <div className="w-10 h-10 bg-gradient-to-br from-gray-600 to-gray-700 rounded-xl flex items-center justify-center shadow-lg">
+                <span className="text-sm font-bold text-white">
                   {profile?.full_name?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase()}
                 </span>
               </div>
               {sidebarOpen && (
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium truncate">
+                  <p className="text-sm font-medium text-white truncate">
                     {profile?.full_name || user?.email}
                   </p>
                 </div>
@@ -273,20 +286,25 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                   </div>
 
                   <div className="flex items-center gap-4">
-                    <button className="p-2 rounded-lg hover:bg-card-dark/50 transition-colors">
+                    <button className="relative p-3 rounded-xl hover:bg-card-dark/50 transition-all duration-300 hover:scale-105 group">
                       <NotificationsIcon />
                     </button>
                     
-                    <div className="w-10 h-10 bg-gray-600 rounded-full flex items-center justify-center">
-                      <span className="text-sm font-medium">
-                        {profile?.full_name?.[0] || user?.email?.[0]?.toUpperCase()}
-                      </span>
+                    <div className="relative">
+                      <button className="w-12 h-12 bg-gradient-to-br from-gray-600 to-gray-700 rounded-2xl flex items-center justify-center shadow-lg hover:shadow-xl hover:from-gray-500 hover:to-gray-600 transition-all duration-300 hover:scale-105 group">
+                        <span className="text-sm font-bold text-white">
+                          {profile?.full_name?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase()}
+                        </span>
+                      </button>
                     </div>
                     
                     <button
                       onClick={handleLogout}
-                      className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-medium transition-colors"
+                      className="px-6 py-3 bg-gradient-to-r from-red-500 to-red-600 hover:from-red-600 hover:to-red-700 text-white rounded-xl text-sm font-medium transition-all duration-300 hover:shadow-lg hover:shadow-red-500/25 hover:scale-105 flex items-center gap-2"
                     >
+                      <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                        <path d="M17 7l-1.41 1.41L6.83 16H17v2h2v2h2v2H6.83l8.58 8.59L17 7z"/>
+                      </svg>
                       Logout
                     </button>
                   </div>
@@ -340,107 +358,107 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
 
                       {/* Stats Cards */}
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                        <div className="bg-gradient-to-br from-blue-500/10 to-blue-600/5 border border-blue-500/20 rounded-2xl p-6 backdrop-blur-sm hover:shadow-xl hover:shadow-blue-500/10 transition-all duration-300 hover:scale-105">
                           <div className="flex items-center justify-between mb-4">
-                            <div className="w-12 h-12 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                            <div className="w-14 h-14 bg-gradient-to-br from-blue-500 to-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
                               <FolderIcon />
                             </div>
-                            <span className="text-sm text-green-400">+12%</span>
+                            <div className="w-2 h-2 bg-blue-400 rounded-full animate-pulse"></div>
                           </div>
-                          <h3 className="text-2xl font-bold text-white mb-1">{projects.length}</h3>
-                          <p className="text-gray-400 text-sm">Total Projects</p>
+                          <h3 className="text-3xl font-bold text-white mb-1">{projects.length}</h3>
+                          <p className="text-blue-300 text-sm font-medium">Total Projects</p>
                         </div>
 
-                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                        <div className="bg-gradient-to-br from-emerald-500/10 to-emerald-600/5 border border-emerald-500/20 rounded-2xl p-6 backdrop-blur-sm hover:shadow-xl hover:shadow-emerald-500/10 transition-all duration-300 hover:scale-105">
                           <div className="flex items-center justify-between mb-4">
-                            <div className="w-12 h-12 bg-green-500/20 rounded-lg flex items-center justify-center">
+                            <div className="w-14 h-14 bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl flex items-center justify-center shadow-lg">
                               <ListIcon />
                             </div>
-                            <span className="text-sm text-green-400">+8%</span>
+                            <div className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse"></div>
                           </div>
-                          <h3 className="text-2xl font-bold text-white mb-1">
+                          <h3 className="text-3xl font-bold text-white mb-1">
                             {projects.reduce((sum, project) => sum + (project.items_count || 0), 0)}
                           </h3>
-                          <p className="text-gray-400 text-sm">Total Items</p>
+                          <p className="text-emerald-300 text-sm font-medium">Total Items</p>
                         </div>
 
-                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
+                        <div className="bg-gradient-to-br from-amber-500/10 to-amber-600/5 border border-amber-500/20 rounded-2xl p-6 backdrop-blur-sm hover:shadow-xl hover:shadow-amber-500/10 transition-all duration-300 hover:scale-105">
                           <div className="flex items-center justify-between mb-4">
-                            <div className="w-12 h-12 bg-purple-500/20 rounded-lg flex items-center justify-center">
-                              <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/>
-                              </svg>
-                            </div>
-                            <span className="text-sm text-yellow-400">Due</span>
-                          </div>
-                          <h3 className="text-2xl font-bold text-white mb-1">3</h3>
-                          <p className="text-gray-400 text-sm">This Week</p>
-                        </div>
-
-                        <div className="bg-card-dark border border-border-dark rounded-xl p-6">
-                          <div className="flex items-center justify-between mb-4">
-                            <div className="w-12 h-12 bg-orange-500/20 rounded-lg flex items-center justify-center">
-                              <svg className="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                            <div className="w-14 h-14 bg-gradient-to-br from-amber-500 to-amber-600 rounded-2xl flex items-center justify-center shadow-lg">
+                              <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 24 24">
                                 <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
                               </svg>
                             </div>
-                            <span className="text-sm text-green-400">High</span>
+                            <span className="text-sm text-amber-400 font-semibold bg-amber-500/20 px-2 py-1 rounded-full">{weekStats.dueSoon}</span>
                           </div>
-                          <h3 className="text-2xl font-bold text-white mb-1">RICE</h3>
-                          <p className="text-gray-400 text-sm">Top Priority</p>
+                          <h3 className="text-3xl font-bold text-white mb-1">{weekStats.dueSoon}</h3>
+                          <p className="text-amber-300 text-sm font-medium">Due Soon</p>
+                        </div>
+
+                        <div className="bg-gradient-to-br from-purple-500/10 to-purple-600/5 border border-purple-500/20 rounded-2xl p-6 backdrop-blur-sm hover:shadow-xl hover:shadow-purple-500/10 transition-all duration-300 hover:scale-105">
+                          <div className="flex items-center justify-between mb-4">
+                            <div className="w-14 h-14 bg-gradient-to-br from-purple-500 to-purple-600 rounded-2xl flex items-center justify-center shadow-lg">
+                              <svg className="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M9 11H7v2h2v-2zm4 0h-2v2h2v-2zm4 0h-2v2h2v-2zm2-7h-1V2h-2v2H8V2H6v2H5c-1.11 0-1.99.9-1.99 2L3 20c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 16H5V9h14v11z"/>
+                              </svg>
+                            </div>
+                            <span className="text-sm text-purple-400 font-semibold bg-purple-500/20 px-2 py-1 rounded-full">Due</span>
+                          </div>
+                          <h3 className="text-3xl font-bold text-white mb-1">{weekStats.itemsThisWeek}</h3>
+                          <p className="text-purple-300 text-sm font-medium">This Week</p>
                         </div>
                       </div>
 
                       {/* Projects Section */}
-                      <div>
-                        <div className="flex justify-between items-center mb-6">
+                      <div className="space-y-8">
+                        <div className="flex justify-between items-center">
                           <div>
-                            <h2 className="text-2xl font-bold text-white mb-2">Projects</h2>
+                            <h2 className="text-3xl font-bold text-white mb-2 bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">Projects</h2>
                             <p className="text-gray-400">Manage your product backlog and prioritization</p>
                           </div>
                           <button 
                             onClick={() => setShowCreateProject(true)}
-                            className="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-lg font-medium transition-colors"
+                            className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-primary to-primary/80 hover:from-primary/90 hover:to-primary/70 text-white rounded-xl font-medium transition-all duration-300 hover:shadow-lg hover:shadow-primary/25 hover:scale-105"
                           >
                             <AddIcon />
                             New Project
                           </button>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                           {projects.map((project) => (
                             <div 
                               key={project.id} 
-                              className="bg-[#1a1f2e] border border-[#2d3748] rounded-xl p-6 hover:border-primary/50 hover:shadow-lg transition-all cursor-pointer"
+                              className="bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] border border-[#2d3748] rounded-2xl p-6 hover:border-primary/50 hover:shadow-xl hover:shadow-primary/10 transition-all duration-300 hover:scale-105 cursor-pointer group"
                               onClick={() => setSelectedProject(project)}
                             >
-                              <div className="flex justify-between items-start mb-4">
-                                <div className="w-12 h-12 bg-[#135bec]/20 rounded-lg flex items-center justify-center">
+                              <div className="flex justify-between items-start mb-6">
+                                <div className="w-16 h-16 bg-gradient-to-br from-primary/20 to-primary/10 rounded-2xl flex items-center justify-center group-hover:from-primary/30 group-hover:to-primary/20 transition-all duration-300">
                                   <FolderIcon />
                                 </div>
-                                <span className={`px-2 py-1 text-xs rounded-full border ${
+                                <span className={`px-3 py-1 text-xs font-semibold rounded-full border transition-all duration-300 ${
                                   project.status === 'active' 
-                                    ? 'bg-[#10b981]/20 text-[#10b981] border-[#10b981]/30'
-                                    : 'bg-[#6b7280]/20 text-[#6b7280] border-[#6b7280]/30'
+                                    ? 'bg-gradient-to-r from-green-500/20 to-emerald-500/10 text-emerald-400 border-emerald-500/30 group-hover:border-emerald-500/50'
+                                    : 'bg-gradient-to-r from-gray-500/20 to-gray-600/10 text-gray-400 border-gray-500/30 group-hover:border-gray-500/50'
                                 }`}>
                                   {project.status}
                                 </span>
                               </div>
                               
-                              <h3 className="text-lg font-semibold text-white mb-2">{project.name}</h3>
-                              <p className="text-[#9ca3af] text-sm mb-4">{project.description}</p>
+                              <h3 className="text-xl font-bold text-white mb-3 group-hover:text-primary transition-colors duration-300">{project.name}</h3>
+                              <p className="text-gray-400 text-sm mb-6 line-clamp-2">{project.description}</p>
                               
-                              <div className="flex items-center justify-between text-sm">
+                              <div className="flex items-center justify-between text-sm pt-4 border-t border-[#2d3748]">
                                 <div className="flex items-center gap-4">
-                                  <span className="text-[#9ca3af] flex items-center gap-1">
+                                  <span className="text-gray-400 flex items-center gap-2 bg-[#0d1117] px-3 py-1 rounded-lg">
                                     <ListIcon />
                                     {project.items_count} items
                                   </span>
-                                  <span className="text-[#9ca3af]">
+                                  <span className="text-gray-400 bg-[#0d1117] px-3 py-1 rounded-lg">
                                     {project.prioritization_model}
                                   </span>
                                 </div>
-                                <span className="text-[#6b7280] text-xs">
+                                <span className="text-gray-500 text-xs bg-[#0d1117] px-3 py-1 rounded-lg">
                                   {new Date(project.updated_at).toLocaleDateString()}
                                 </span>
                               </div>

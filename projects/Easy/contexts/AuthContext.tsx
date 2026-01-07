@@ -76,24 +76,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     // Listen for auth state changes
-    const { data: { subscription } } = onAuthStateChange((authUser) => {
+    const { data: { subscription } } = onAuthStateChange((event, session) => {
       if (mounted) {
-        console.log('🔄 Auth state change detected:', authUser);
+        console.log('🔄 Auth state change detected:', { event, session });
         
-        // Handle different auth states
-        if (authUser === null) {
+        // Handle different auth events
+        if (event === 'SIGNED_OUT' || session === null) {
           console.log('👤 User signed out, setting null');
           setUser(null);
           setProfile(null);
-        } else if (authUser === 'INITIAL_SESSION') {
-          console.log('⏳ Ignoring INITIAL_SESSION, waiting for real user');
-          // Don't set user for INITIAL_SESSION, wait for real user
-        } else if (authUser === 'SIGNED_IN') {
-          console.log('✅ User signed in, getting current user...');
-          // SIGNED_IN is a state, not the user object. Get the actual user.
+        } else if (event === 'INITIAL_SESSION') {
+          console.log('⏳ Initial session detected, checking user...');
+          // For initial session, get the current user
           getCurrentUser().then(currentUser => {
             if (mounted && currentUser) {
-              console.log('✅ Setting real user in state:', currentUser);
+              console.log('✅ Setting user from initial session:', currentUser);
               setUser(currentUser);
               
               getCurrentProfile().then(profileData => {
@@ -106,17 +103,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             console.error('Error getting current user:', error);
             if (mounted) setUser(null);
           });
-        } else if (authUser && typeof authUser === 'object' && 'id' in authUser && authUser.id) {
-          console.log('✅ Setting real user in state:', authUser);
-          setUser(authUser);
+        } else if (event === 'SIGNED_IN' && session?.user) {
+          console.log('✅ User signed in, setting session user:', session.user);
+          setUser(session.user);
           
           getCurrentProfile().then(profileData => {
             if (mounted) setProfile(profileData);
           }).catch(error => {
             console.error('Error fetching profile:', error);
           });
+        } else if (event === 'TOKEN_REFRESHED') {
+          console.log('🔄 Token refreshed, keeping current user');
+          // User stays the same, no action needed
         } else {
-          console.log('⚠️ Unknown auth state:', authUser);
+          console.log('⚠️ Unknown auth event:', event, session);
         }
         
         setLoading(false);

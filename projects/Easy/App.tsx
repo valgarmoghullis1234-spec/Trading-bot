@@ -16,14 +16,58 @@ const AppContent: React.FC = () => {
   const { user, profile, loading } = useAuth();
   const [view, setView] = useState<'landing' | 'auth' | 'onboarding' | 'dashboard' | 'projects'>('landing');
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
+  const [initialCheckDone, setInitialCheckDone] = useState(false);
+
+  // Save current view to localStorage when it changes (except landing)
+  useEffect(() => {
+    if (view !== 'landing') {
+      localStorage.setItem('lastView', view);
+    } else {
+      localStorage.removeItem('lastView');
+    }
+  }, [view]);
+
+  // Check user authentication and onboarding status on initial load
+  useEffect(() => {
+    if (!loading && !initialCheckDone) {
+      const checkAuthAndRedirect = async () => {
+        console.log('🔍 Checking authentication status...');
+        
+        if (user) {
+          console.log('✅ User is authenticated:', user.email);
+          try {
+            const { hasCompletedOnboarding } = await import('./lib/onboarding');
+            const completed = await hasCompletedOnboarding();
+            
+            if (completed) {
+              console.log('✅ User completed onboarding, redirecting to dashboard');
+              setView('dashboard');
+            } else {
+              console.log('⚠️ User has not completed onboarding, redirecting to onboarding');
+              setView('onboarding');
+            }
+          } catch (error) {
+            console.error('❌ Error checking onboarding status:', error);
+            setView('onboarding');
+          }
+        } else {
+          console.log('⚠️ User not authenticated, staying on landing page');
+          setView('landing');
+        }
+        setInitialCheckDone(true);
+      };
+      
+      checkAuthAndRedirect();
+    }
+  }, [user, loading, initialCheckDone]);
 
   // Handle auth state changes - redirect to login if user logs out (but not if user is intentionally going to auth)
   useEffect(() => {
-    if (!loading && !user && view !== 'landing' && view !== 'auth') {
+    if (!loading && initialCheckDone && !user && view !== 'landing' && view !== 'auth') {
       console.log('User logged out, redirecting to landing page');
       setView('landing');
     }
-  }, [user, loading, view]);
+  }, [user, loading, view, initialCheckDone]);
 
   const handleStartOnboarding = () => {
     if (user) {
@@ -111,7 +155,7 @@ const AppContent: React.FC = () => {
     setView('dashboard');
   };
 
-  if (loading) {
+  if (loading || !initialCheckDone) {
     return (
       <div className="min-h-screen bg-[#101622] text-white flex items-center justify-center">
         <div className="text-center">
