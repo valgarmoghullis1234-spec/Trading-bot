@@ -271,6 +271,15 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
   };
 
   const calculateRICEScore = (item: ProjectItem) => {
+  // Prevent division by zero
+  if (!item.effort || item.effort === 0) {
+    return {
+      score: 0,
+      urgencyLevel: 'normal',
+      urgencyMultiplier: 1.0
+    };
+  }
+  
   const baseScore = (item.reach * item.impact * item.confidence) / item.effort;
   
   // Add due date urgency multiplier
@@ -517,21 +526,28 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
       newErrors.title = 'Title is required';
     }
     
-    if (!inlineFormData.reach || isNaN(parseFloat(inlineFormData.reach)) || parseFloat(inlineFormData.reach) < 0 || !Number.isInteger(parseFloat(inlineFormData.reach))) {
-      newErrors.reach = 'Valid whole number required';
-    }
-    
-    if (!inlineFormData.impact) {
-      newErrors.impact = 'Impact level is required';
-    }
-    
-    if (!inlineFormData.confidence || isNaN(parseFloat(inlineFormData.confidence)) || parseFloat(inlineFormData.confidence) < 0 || parseFloat(inlineFormData.confidence) > 100) {
-      newErrors.confidence = 'Confidence must be between 0-100';
-    }
-    
-    if (!inlineFormData.effort || isNaN(parseFloat(inlineFormData.effort)) || parseFloat(inlineFormData.effort) < 0 || !Number.isInteger(parseFloat(inlineFormData.effort))) {
-      newErrors.effort = 'Valid whole number required';
-    }
+    // Dynamic validation for model fields
+    modelConfig.fields.forEach(field => {
+      const value = inlineFormData[field.name];
+      
+      if (field.required && (!value || (typeof value === 'string' && !value.trim()))) {
+        newErrors[field.name] = `${field.label} is required`;
+      }
+      
+      if (field.type === 'number' && value) {
+        const numValue = parseFloat(value);
+        if (isNaN(numValue) || numValue < 0) {
+          newErrors[field.name] = 'Valid positive number required';
+        }
+        if (field.name === 'confidence' && (numValue < 0 || numValue > 100)) {
+          newErrors[field.name] = 'Confidence must be between 0-100';
+        }
+        // Prevent zero effort for RICE model
+        if (field.name === 'effort' && numValue <= 0) {
+          newErrors[field.name] = 'Effort must be greater than 0';
+        }
+      }
+    });
     
     setInlineErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -545,27 +561,26 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
     try {
       if (!user) throw new Error('User not authenticated');
       
-      // Convert impact to numeric value
-      const impactMap: { [key: string]: number } = {
-        'low': 1,
-        'medium': 2,
-        'high': 3
-      };
-      
-      // Convert confidence to decimal
-      const confidenceValue = parseFloat(inlineFormData.confidence) / 100;
-      
-      const newItem = await createProjectItem({
+      // Prepare dynamic item data based on form
+      const itemData: any = {
         title: inlineFormData.title,
         description: inlineFormData.description,
-        reach: parseInt(inlineFormData.reach),
-        impact: impactMap[inlineFormData.impact],
-        confidence: confidenceValue,
-        effort: parseInt(inlineFormData.effort),
         project_id: project.id,
         user_id: user.id,
-        item_type: inlineFormData.itemType
+        item_type: inlineFormData.itemType,
+        prioritization_model: project.prioritization_model
+      };
+      
+      // Add model-specific fields from the form
+      modelConfig.fields.forEach(field => {
+        if (field.type === 'number') {
+          itemData[field.name] = parseInt(inlineFormData[field.name]) || 0;
+        } else {
+          itemData[field.name] = inlineFormData[field.name];
+        }
       });
+      
+      const newItem = await createProjectItem(itemData);
 
       setItems(prev => [newItem, ...prev]);
       
@@ -1343,72 +1358,43 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                   )}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium mb-2 text-gray-300">Reach *</label>
-                  <input
-                    type="text"
-                    value={inlineFormData.reach}
-                    onChange={(e) => handleInlineFormChange('reach', e.target.value)}
-                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
-                      inlineErrors.reach ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                    placeholder="1000"
-                  />
-                  {inlineErrors.reach && (
-                    <p className="text-red-400 text-xs mt-1">{inlineErrors.reach}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium mb-2 text-gray-300">Impact *</label>
-                  <select
-                    value={inlineFormData.impact}
-                    onChange={(e) => handleInlineFormChange('impact', e.target.value)}
-                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
-                      inlineErrors.impact ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                  >
-                    <option value="">Select</option>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                  {inlineErrors.impact && (
-                    <p className="text-red-400 text-xs mt-1">{inlineErrors.impact}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium mb-2 text-gray-300">Confidence (%) *</label>
-                  <input
-                    type="text"
-                    value={inlineFormData.confidence}
-                    onChange={(e) => handleInlineFormChange('confidence', e.target.value)}
-                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
-                      inlineErrors.confidence ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                    placeholder="75"
-                  />
-                  {inlineErrors.confidence && (
-                    <p className="text-red-400 text-xs mt-1">{inlineErrors.confidence}</p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium mb-2 text-gray-300">Effort *</label>
-                  <input
-                    type="text"
-                    value={inlineFormData.effort}
-                    onChange={(e) => handleInlineFormChange('effort', e.target.value)}
-                    className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
-                      inlineErrors.effort ? 'border-red-500' : 'border-[#2d3748]'
-                    }`}
-                    placeholder="5"
-                  />
-                  {inlineErrors.effort && (
-                    <p className="text-red-400 text-xs mt-1">{inlineErrors.effort}</p>
-                  )}
-                </div>
+                {/* Dynamic Model Fields */}
+                {modelConfig.fields.map((field) => (
+                  <div key={field.name}>
+                    <label className="block text-xs font-medium mb-2 text-gray-300">
+                      {field.label} {field.required && '*'}
+                    </label>
+                    {field.type === 'select' ? (
+                      <select
+                        value={inlineFormData[field.name]}
+                        onChange={(e) => handleInlineFormChange(field.name, e.target.value)}
+                        className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                          inlineErrors[field.name] ? 'border-red-500' : 'border-[#2d3748]'
+                        }`}
+                      >
+                        <option value="">Select</option>
+                        {field.options?.map((option) => (
+                          <option key={typeof option === 'string' ? option : option.value} value={typeof option === 'string' ? option : option.value}>
+                            {typeof option === 'string' ? option : option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type={field.type}
+                        value={inlineFormData[field.name]}
+                        onChange={(e) => handleInlineFormChange(field.name, e.target.value)}
+                        className={`w-full px-3 py-2 bg-[#0d1117] border rounded-lg focus:outline-none focus:border-blue-500 transition-colors text-sm ${
+                          inlineErrors[field.name] ? 'border-red-500' : 'border-[#2d3748]'
+                        }`}
+                        placeholder={field.placeholder || `Enter ${field.label.toLowerCase()}`}
+                      />
+                    )}
+                    {inlineErrors[field.name] && (
+                      <p className="text-red-400 text-xs mt-1">{inlineErrors[field.name]}</p>
+                    )}
+                  </div>
+                ))}
               </div>
 
               <div className="flex items-center gap-3 mt-4">
@@ -1458,8 +1444,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                 console.log('Edit item:', item);
               }}
               onDeleteItem={(item) => {
-                // TODO: Implement delete functionality
-                console.log('Delete item:', item);
+                openDeleteModal(item);
               }}
               dragOverIndex={dragOverIndex}
               draggedItem={draggedItem}

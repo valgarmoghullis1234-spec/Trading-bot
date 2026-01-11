@@ -179,13 +179,13 @@ export async function createProjectItem(itemData: any, projectModel?: string): P
     const model = itemData.prioritization_model || projectModel || 'RICE';
     
     if (model === 'RICE') {
-      // For RICE, use the original numeric fields
-      insertData.reach = itemData.reach || 0;
-      insertData.impact = itemData.impact || 0;
-      insertData.confidence = itemData.confidence || 0;
-      insertData.effort = itemData.effort || 0;
+      // For RICE, use the original numeric fields with safe defaults
+      insertData.reach = parseInt(itemData.reach) || 1;
+      insertData.impact = parseInt(itemData.impact) || 1;
+      insertData.confidence = parseInt(itemData.confidence) || 1;
+      insertData.effort = parseInt(itemData.effort) || 1; // Prevent division by zero
     } else if (model === 'MoSCoW') {
-      // For MoSCoW, use the new string fields
+      // For MoSCoW, map form field names to database field names
       insertData.priority_level = itemData.priority;
       insertData.business_value = itemData.businessValue;
       insertData.implementation_effort = itemData.effort;

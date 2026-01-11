@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { createProject, getUserProjects, Project } from '../lib/projects';
+import { getAllProjectsWithStats } from '../lib/dashboardStats';
+import { supabase } from '../lib/supabase_admin';
 import { ProjectDetail } from './ProjectDetail';
 
 // Icon components
@@ -53,6 +55,15 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [loading, setLoading] = useState(true);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [globalSearchTerm, setGlobalSearchTerm] = useState('');
+  const [showGlobalSearch, setShowGlobalSearch] = useState(false);
+  const [searchResults, setSearchResults] = useState<{
+    projects: Project[];
+    items: any[];
+  }>({ projects: [], items: [] });
+  const [searchLoading, setSearchLoading] = useState(false);
+  const [searchedItems, setSearchedItems] = useState<any[]>([]); // Cache for searched items only
   const [formData, setFormData] = useState({
     projectName: '',
     appType: '',
@@ -71,10 +82,16 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
     
     if (user && user.id) {
       try {
-        console.log('🔄 Loading projects for user:', user.id);
-        const userProjects = await getUserProjects(user.id);
-        console.log('✅ Dashboard projects loaded:', userProjects.length);
-        setProjects(userProjects);
+        console.log('🔄 Loading projects with stats for user:', user.id);
+        const userProjectsWithStats = await getAllProjectsWithStats(user.id);
+        console.log('✅ Dashboard projects with stats loaded:', userProjectsWithStats.length);
+        console.log('📊 Projects stats:', userProjectsWithStats.map(p => ({
+          name: p.name,
+          items_this_week: p.items_this_week,
+          items_due_soon: p.items_due_soon,
+          high_priority_items: p.high_priority_items
+        })));
+        setProjects(userProjectsWithStats);
       } catch (error) {
         console.error('Error loading projects:', error);
       } finally {
@@ -187,6 +204,141 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
     });
   }, [projects]);
 
+  // Filter projects based on search term
+  const filteredProjects = useMemo(() => {
+    if (!searchTerm.trim()) {
+      return projects;
+    }
+    
+    const searchLower = searchTerm.toLowerCase();
+    return projects.filter(project => 
+      project.name.toLowerCase().includes(searchLower) ||
+      project.description?.toLowerCase().includes(searchLower) ||
+      project.app_type.toLowerCase().includes(searchLower) ||
+      project.business_model.toLowerCase().includes(searchLower)
+    );
+  }, [projects, searchTerm]);
+
+  // Fetch items only when user searches (lazy loading approach)
+  const fetchItemsForSearch = async () => {
+    if (searchedItems.length > 0) return; // Already fetched
+    
+    try {
+      const projectIds = projects.map(p => p.id);
+      const { data: allItems, error } = await supabase
+        .from('project_items')
+        .select('*')
+        .in('project_id', projectIds)
+        .eq('user_id', user?.id)
+        .limit(100);
+
+      if (!error && allItems) {
+        const itemsWithProjectInfo = allItems.map(item => {
+          const project = projects.find(p => p.id === item.project_id);
+          return {
+            ...item,
+            project_name: project?.name || 'Unknown Project',
+            project_id: project?.id || ''
+          };
+        });
+        setSearchedItems(itemsWithProjectInfo);
+      }
+    } catch (error) {
+      console.error('Error fetching items for search:', error);
+    }
+  };
+
+  // Global search function - Lazy loading approach
+  const performGlobalSearch = async (searchQuery: string) => {
+    if (!searchQuery.trim()) {
+      setSearchResults({ projects: [], items: [] });
+      return;
+    }
+
+    setSearchLoading(true);
+    try {
+      const searchLower = searchQuery.toLowerCase();
+      
+      // Search projects (already loaded, no DB call needed)
+      const matchingProjects = projects.filter(project => 
+        project.name.toLowerCase().includes(searchLower) ||
+        project.description?.toLowerCase().includes(searchLower) ||
+        project.app_type.toLowerCase().includes(searchLower) ||
+        project.business_model.toLowerCase().includes(searchLower)
+      );
+
+      // For items search, fetch them only if needed and not already fetched
+      let matchingItems = [];
+      if (searchQuery.length >= 2) {
+        // Fetch items on first search if not already cached
+        if (searchedItems.length === 0) {
+          await fetchItemsForSearch();
+        }
+        
+        // Search through fetched items
+        matchingItems = searchedItems.filter(item => 
+          item.title.toLowerCase().includes(searchLower) ||
+          item.description?.toLowerCase().includes(searchLower)
+        );
+      }
+
+      setSearchResults({
+        projects: matchingProjects,
+        items: matchingItems
+      });
+    } catch (error) {
+      console.error('Global search error:', error);
+      setSearchResults({ projects: [], items: [] });
+    } finally {
+      setSearchLoading(false);
+    }
+  };
+
+  // Optimized debounced global search with longer delay
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      if (globalSearchTerm && globalSearchTerm.length >= 2) {
+        performGlobalSearch(globalSearchTerm);
+      } else {
+        setSearchResults({ projects: [], items: [] });
+      }
+    }, 500); // Increased debounce delay for better performance
+
+    return () => clearTimeout(timeoutId);
+  }, [globalSearchTerm, projects]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Cmd+K or Ctrl+K to focus search
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        document.querySelector<HTMLInputElement>('input[placeholder*="Search"]')?.focus();
+      }
+      
+      // Escape to close search
+      if (e.key === 'Escape') {
+        setShowGlobalSearch(false);
+      }
+    };
+
+    // Click outside to close search
+    const handleClickOutside = (e: MouseEvent) => {
+      const searchContainer = document.querySelector('.relative input[placeholder*="Search"]')?.parentElement;
+      if (searchContainer && !searchContainer.contains(e.target as Node)) {
+        setShowGlobalSearch(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, []);
+
   return (
     <div className="min-h-screen bg-background-dark text-white">
       <div className="flex min-h-screen">
@@ -276,12 +428,106 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                     <div className="relative">
                       <input
                         type="text"
-                        placeholder="Search items..."
+                        placeholder="Search projects and items... (⌘K)"
+                        value={globalSearchTerm}
+                        onChange={(e) => setGlobalSearchTerm(e.target.value)}
+                        onFocus={() => setShowGlobalSearch(true)}
                         className="w-64 px-4 py-2 bg-background-dark border border-border-dark rounded-lg focus:outline-none focus:border-primary pl-10"
                       />
                       <div className="absolute left-3 top-2.5 text-gray-400">
                         <SearchIcon />
                       </div>
+                      {globalSearchTerm && (
+                        <button
+                          onClick={() => setGlobalSearchTerm('')}
+                          className="absolute right-3 top-2.5 text-gray-400 hover:text-white transition-colors"
+                        >
+                          <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
+                            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                          </svg>
+                        </button>
+                      )}
+
+                      {/* Global Search Dropdown */}
+                      {showGlobalSearch && (
+                        <div className="absolute top-full mt-2 w-full bg-card-dark border border-border-dark rounded-lg shadow-xl z-50 max-h-96 overflow-y-auto">
+                          {searchLoading ? (
+                            <div className="p-4 text-center">
+                              <div className="w-6 h-6 border-2 border-primary/20 border-t-primary rounded-full animate-spin mx-auto mb-2"></div>
+                              <p className="text-gray-400 text-sm">Searching...</p>
+                            </div>
+                          ) : searchResults.projects.length === 0 && searchResults.items.length === 0 ? (
+                            <div className="p-4 text-center">
+                              <p className="text-gray-400 text-sm">
+                                {globalSearchTerm ? `No results for "${globalSearchTerm}"` : 'Type to search projects and items'}
+                              </p>
+                            </div>
+                          ) : (
+                            <div className="py-2">
+                              {/* Projects Results */}
+                              {searchResults.projects.length > 0 && (
+                                <div className="mb-2">
+                                  <div className="px-4 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                                    Projects ({searchResults.projects.length})
+                                  </div>
+                                  {searchResults.projects.map((project) => (
+                                    <button
+                                      key={project.id}
+                                      onClick={() => {
+                                        setSelectedProject(project);
+                                        setShowGlobalSearch(false);
+                                        setGlobalSearchTerm('');
+                                      }}
+                                      className="w-full px-4 py-3 flex items-center gap-3 hover:bg-card-dark/50 transition-colors text-left"
+                                    >
+                                      <div className="w-8 h-8 bg-primary/20 rounded-lg flex items-center justify-center">
+                                        <FolderIcon />
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <p className="text-white font-medium truncate">{project.name}</p>
+                                        <p className="text-gray-400 text-sm truncate">{project.description}</p>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {/* Items Results */}
+                              {searchResults.items.length > 0 && (
+                                <div>
+                                  <div className="px-4 py-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                                    Items ({searchResults.items.length})
+                                  </div>
+                                  {searchResults.items.map((item) => (
+                                    <button
+                                      key={item.id}
+                                      onClick={() => {
+                                        const project = projects.find(p => p.id === item.project_id);
+                                        if (project) {
+                                          setSelectedProject(project);
+                                          setShowGlobalSearch(false);
+                                          setGlobalSearchTerm('');
+                                        }
+                                      }}
+                                      className="w-full px-4 py-3 flex items-center gap-3 hover:bg-card-dark/50 transition-colors text-left"
+                                    >
+                                      <div className="w-8 h-8 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                                        <ListIcon />
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                        <p className="text-white font-medium truncate">{item.title}</p>
+                                        <p className="text-gray-400 text-sm truncate">
+                                          {item.project_name} • {item.description}
+                                        </p>
+                                      </div>
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -425,8 +671,39 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                           </button>
                         </div>
 
+                        {/* Search Bar */}
+                        <div className="mb-6">
+                          <div className="relative max-w-md">
+                            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                              <SearchIcon />
+                            </div>
+                            <input
+                              type="text"
+                              placeholder="Search projects by name, description, app type, or business model..."
+                              value={searchTerm}
+                              onChange={(e) => setSearchTerm(e.target.value)}
+                              className="w-full pl-10 pr-4 py-3 bg-[#1a1f2e] border border-[#2d3748] rounded-xl text-white placeholder-gray-400 focus:outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-300"
+                            />
+                            {searchTerm && (
+                              <button
+                                onClick={() => setSearchTerm('')}
+                                className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                              >
+                                <svg className="w-5 h-5 text-gray-400 hover:text-white transition-colors" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                                </svg>
+                              </button>
+                            )}
+                          </div>
+                          {searchTerm && (
+                            <p className="mt-2 text-sm text-gray-400">
+                              Found {filteredProjects.length} {filteredProjects.length === 1 ? 'project' : 'projects'} matching "{searchTerm}"
+                            </p>
+                          )}
+                        </div>
+
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                          {projects.map((project) => (
+                          {filteredProjects.map((project) => (
                             <div 
                               key={project.id} 
                               className="bg-gradient-to-br from-[#1a1f2e] to-[#0d1117] border border-[#2d3748] rounded-2xl p-6 hover:border-primary/50 hover:shadow-xl hover:shadow-primary/10 transition-all duration-300 hover:scale-105 cursor-pointer group"
