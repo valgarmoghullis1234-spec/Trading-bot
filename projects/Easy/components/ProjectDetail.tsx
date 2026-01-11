@@ -1508,25 +1508,6 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
 
               {/* AI Scoring Button */}
               <div className="flex items-center gap-4 mb-6">
-                <button
-                  type="button"
-                  onClick={calculateAIScores}
-                  disabled={isCalculatingAI || !formData.title.trim() || !formData.description.trim()}
-                  className="flex items-center gap-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
-                >
-                  {isCalculatingAI ? (
-                    <>
-                      <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      Calculating AI Scores...
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-lg">🤖</span>
-                      Calculate AI Scores
-                    </>
-                  )}
-                </button>
-                
                 {aiSuggestions && (
                   <div className="text-sm text-green-400 flex items-center gap-2">
                     <svg className="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">

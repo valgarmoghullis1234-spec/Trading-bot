@@ -6,6 +6,7 @@ export interface Project {
   description: string;
   app_type: string;
   business_model: string;
+  app_url?: string;
   tech_stack: string[];
   prioritization_model: string;
   user_id: string;
@@ -48,6 +49,7 @@ export async function createProject(projectData: {
   name: string;
   app_type: string;
   business_model: string;
+  app_url?: string;
   tech_stack: string[];
   prioritization_model: string;
   user_id: string;
@@ -63,6 +65,7 @@ export async function createProject(projectData: {
         description: `${projectData.app_type} - ${projectData.business_model}`,
         app_type: projectData.app_type,
         business_model: projectData.business_model,
+        app_url: projectData.app_url || null,
         tech_stack: projectData.tech_stack,
         prioritization_model: projectData.prioritization_model,
         user_id: projectData.user_id,
@@ -192,11 +195,25 @@ export async function createProjectItem(itemData: any, projectModel?: string): P
       insertData.risk_level = itemData.risk;
     } else if (model === 'ICE') {
       // For ICE, use ease_score and keep RICE fields for compatibility
-      insertData.reach = 0; // Not used in ICE
-      insertData.impact = parseInt(itemData.impact) || 0;
-      insertData.confidence = parseInt(itemData.confidence) || 0;
-      insertData.effort = parseInt(itemData.ease) || 0;
-      insertData.ease_score = parseInt(itemData.ease) || 0;
+      // Ensure all required fields are non-null to satisfy check_ice_fields constraint
+      // Constraint requires: impact, confidence, ease_score to be non-null AND specific ranges
+      insertData.reach = parseInt(itemData.reach) || 0;
+      insertData.impact = parseInt(itemData.impact) || 1; // Default to 1 (Low) to satisfy constraint
+      insertData.confidence = parseInt(itemData.confidence) || 1; // Default to 1 (Low) to satisfy constraint  
+      insertData.effort = parseInt(itemData.ease) || 1; // Default to 1 (Low) to satisfy constraint
+      insertData.ease_score = parseInt(itemData.ease) || 1; // Default to 1 (Low) to satisfy constraint
+      
+      // Ensure all ICE fields are within valid ranges
+      if (insertData.impact < 1 || insertData.impact > 5) insertData.impact = 1;
+      if (insertData.confidence < 1 || insertData.confidence > 5) insertData.confidence = 1;
+      if (insertData.effort < 1 || insertData.effort > 5) insertData.effort = 1;
+      if (insertData.ease_score < 1 || insertData.ease_score > 5) insertData.ease_score = 1;
+      
+      // Set other common fields to prevent nulls
+      insertData.title = itemData.title || '';
+      insertData.description = itemData.description || '';
+      insertData.status = itemData.status || 'active';
+      insertData.prioritization_model = 'ICE';
     } else if (model === 'Custom') {
       // For Custom model
       insertData.value_score = parseInt(itemData.value) || 0;

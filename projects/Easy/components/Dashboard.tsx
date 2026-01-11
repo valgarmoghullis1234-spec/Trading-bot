@@ -4,6 +4,7 @@ import { createProject, getUserProjects, Project } from '../lib/projects';
 import { getAllProjectsWithStats } from '../lib/dashboardStats';
 import { supabase } from '../lib/supabase_admin';
 import { ProjectDetail } from './ProjectDetail';
+import { ProjectsView } from './ProjectsView';
 
 // Icon components
 const FolderIcon = () => (
@@ -52,6 +53,7 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
   const { user, profile, signOut } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
   const [showCreateProject, setShowCreateProject] = useState(false);
+  const [showProjectsView, setShowProjectsView] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [loading, setLoading] = useState(true);
   const [selectedProject, setSelectedProject] = useState<Project | null>(null);
@@ -68,6 +70,7 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
     projectName: '',
     appType: '',
     businessModel: '',
+    appUrl: '',
     techStack: [] as string[],
     prioritizationModel: ''
   });
@@ -155,6 +158,7 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
           name: formData.projectName,
           app_type: formData.appType,
           business_model: formData.businessModel,
+          app_url: formData.appUrl,
           tech_stack: formData.techStack,
           prioritization_model: formData.prioritizationModel,
           user_id: user.id
@@ -166,6 +170,7 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
           projectName: '',
           appType: '',
           businessModel: '',
+          appUrl: '',
           techStack: [],
           prioritizationModel: ''
         });
@@ -339,11 +344,26 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
     };
   }, []);
 
+  // Handle Escape key for modal
+  useEffect(() => {
+    const handleEscapeKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && showCreateProject) {
+        setShowCreateProject(false);
+      }
+    };
+
+    document.addEventListener('keydown', handleEscapeKey);
+
+    return () => {
+      document.removeEventListener('keydown', handleEscapeKey);
+    };
+  }, [showCreateProject]);
+
   return (
     <div className="min-h-screen bg-background-dark text-white">
-      <div className="flex min-h-screen">
+      <div className="flex min-h-screen relative">
         {/* Sidebar */}
-        <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} h-screen bg-gradient-to-b from-card-dark to-[#0d1117] border-r border-border-dark transition-all duration-300 flex flex-col`}>
+        <aside className={`${sidebarOpen ? 'w-64' : 'w-20'} h-screen fixed left-0 top-0 bg-gradient-to-b from-card-dark to-[#0d1117] border-r border-border-dark transition-all duration-300 flex flex-col z-40`}>
           {/* Sidebar Header */}
           <div className="px-6 py-4 border-b border-border-dark/50">
             <div className="flex items-center gap-3">
@@ -359,17 +379,36 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
           {/* Navigation */}
           <nav className="flex-1 p-4 space-y-2">
             <button
-              onClick={() => setSelectedProject(null)}
+              onClick={() => {
+                setSelectedProject(null);
+                setShowProjectsView(false);
+                setShowCreateProject(false);
+              }}
               className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 w-full text-left ${
-                selectedProject 
-                  ? 'hover:bg-card-dark/50 text-gray-400 hover:text-white hover:shadow-lg' 
-                  : 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary border border-primary/30 shadow-lg shadow-primary/10'
+                !selectedProject && !showProjectsView && !showCreateProject
+                  ? 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary border border-primary/30 shadow-lg shadow-primary/10'
+                  : 'hover:bg-card-dark/50 text-gray-400 hover:text-white hover:shadow-lg'
               }`}
             >
               <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>
               </svg>
               {sidebarOpen && <span className="font-medium">Dashboard</span>}
+            </button>
+            <button
+              onClick={() => {
+                setShowProjectsView(true);
+                setSelectedProject(null);
+                setShowCreateProject(false);
+              }}
+              className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 w-full text-left ${
+                showProjectsView && !selectedProject
+                  ? 'bg-gradient-to-r from-primary/20 to-primary/10 text-primary border border-primary/30 shadow-lg shadow-primary/10' 
+                  : 'hover:bg-card-dark/50 text-gray-400 hover:text-white hover:shadow-lg'
+              }`}
+            >
+              <FolderIcon />
+              {sidebarOpen && <span className="font-medium">Projects</span>}
             </button>
             <button
               onClick={() => setShowCreateProject(true)}
@@ -379,8 +418,8 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                   : 'hover:bg-card-dark/50 text-gray-400 hover:text-white hover:shadow-lg'
               }`}
             >
-              <FolderIcon />
-              {sidebarOpen && <span className="font-medium">Projects</span>}
+              <AddIcon />
+              {sidebarOpen && <span className="font-medium">New Project</span>}
             </button>
           </nav>
 
@@ -404,12 +443,21 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
         </aside>
 
         {/* Main Content */}
-        <main className="flex-1">
+        <main className={`flex-1 transition-all duration-300 ${sidebarOpen ? 'ml-64' : 'ml-20'}`}>
           {selectedProject ? (
             <ProjectDetail 
               project={selectedProject} 
               onBack={() => setSelectedProject(null)}
               onProjectUpdate={loadProjects}
+              onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
+            />
+          ) : showProjectsView ? (
+            <ProjectsView 
+              projects={projects}
+              searchTerm={searchTerm}
+              setSearchTerm={setSearchTerm}
+              onProjectSelect={(project) => setSelectedProject(project)}
+              onCreateProject={() => setShowCreateProject(true)}
               onToggleSidebar={() => setSidebarOpen(!sidebarOpen)}
             />
           ) : (
@@ -754,8 +802,18 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
 
       {/* Create Project Modal */}
       {showCreateProject && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-card-dark border border-border-dark rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <div 
+          className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowCreateProject(false);
+            }
+          }}
+        >
+          <div 
+            className="bg-card-dark border border-border-dark rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="p-6 border-b border-border-dark">
               <div className="flex items-center justify-between">
                 <h2 className="text-2xl font-bold">Create New Project</h2>
@@ -813,6 +871,19 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                 )}
               </div>
 
+              {/* App URL */}
+              <div>
+                <label className="block text-sm font-medium mb-2">Application URL (Optional)</label>
+                <input
+                  type="text"
+                  value={formData.appUrl}
+                  onChange={(e) => setFormData(prev => ({ ...prev, appUrl: e.target.value }))}
+                  className="w-full px-4 py-2 bg-background-dark border border-border-dark rounded-lg focus:outline-none focus:border-primary"
+                  placeholder="https://your-app-url.com"
+                />
+                <p className="text-gray-400 text-xs mt-1">Enter the live URL of your application (if available)</p>
+              </div>
+
               {/* Business Model */}
               <div>
                 <label className="block text-sm font-medium mb-2">Business Model *</label>
@@ -843,7 +914,7 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                 <label className="block text-sm font-medium mb-2">Technology Stack *</label>
                 <div className="space-y-2">
                   <div className="flex flex-wrap gap-2">
-                    {['React', 'Vue.js', 'Angular', 'Node.js', 'Python', 'Django', 'Ruby on Rails', 'PostgreSQL', 'MongoDB', 'AWS', 'Docker', 'Kubernetes'].slice(0, showMoreTech ? 12 : 6).map((tech) => (
+                    {['React', 'Vue.js', 'Angular', 'Node.js', 'Python', 'Django', 'Ruby on Rails', 'PostgreSQL', 'MongoDB', 'AWS', 'Docker', 'Kubernetes', 'Swift', 'Kotlin', 'Java', 'Flutter', 'React Native', 'TypeScript', 'JavaScript', 'Next.js', 'Express.js', 'MongoDB', 'MySQL', 'Redis', 'GraphQL', 'REST API', 'Firebase', 'Vercel', 'Heroku', 'Azure', 'Google Cloud', 'Machine Learning', 'AI/ML', 'TensorFlow', 'PyTorch', 'Blockchain', 'Web3', 'Ethereum', 'Smart Contracts', 'DevOps', 'CI/CD', 'GitHub Actions', 'Jenkins', 'Terraform', 'Ansible', 'Microservices', 'Serverless', 'Lambda', 'Kubernetes', 'Docker Swarm'].slice(0, showMoreTech ? 50 : 6).map((tech) => (
                       <button
                         key={tech}
                         type="button"
