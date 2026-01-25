@@ -185,7 +185,7 @@ export async function createProjectItem(itemData: any, projectModel?: string): P
       // For RICE, use the original numeric fields with safe defaults
       insertData.reach = parseInt(itemData.reach) || 1;
       insertData.impact = parseInt(itemData.impact) || 1;
-      insertData.confidence = parseInt(itemData.confidence) || 1;
+      insertData.confidence = parseFloat(itemData.confidence) || 1;
       insertData.effort = parseInt(itemData.effort) || 1; // Prevent division by zero
     } else if (model === 'MoSCoW') {
       // For MoSCoW, map form field names to database field names
@@ -199,7 +199,7 @@ export async function createProjectItem(itemData: any, projectModel?: string): P
       // Constraint requires: impact, confidence, ease_score to be non-null AND specific ranges
       insertData.reach = parseInt(itemData.reach) || 0;
       insertData.impact = parseInt(itemData.impact) || 1; // Default to 1 (Low) to satisfy constraint
-      insertData.confidence = parseInt(itemData.confidence) || 1; // Default to 1 (Low) to satisfy constraint  
+      insertData.confidence = parseFloat(itemData.confidence) || 1; // Default to 1 (Low) to satisfy constraint  
       insertData.effort = parseInt(itemData.ease) || 1; // Default to 1 (Low) to satisfy constraint
       insertData.ease_score = parseInt(itemData.ease) || 1; // Default to 1 (Low) to satisfy constraint
       

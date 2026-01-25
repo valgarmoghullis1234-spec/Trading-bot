@@ -49,7 +49,11 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
     
     // Add default values for each model field
     modelConfig.fields.forEach(field => {
-      initial[field.name] = '';
+      if (field.name === 'confidence') {
+        initial[field.name] = '50'; // Default to 50%
+      } else {
+        initial[field.name] = '';
+      }
     });
     
     return initial;
@@ -575,6 +579,10 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
       modelConfig.fields.forEach(field => {
         if (field.type === 'number') {
           itemData[field.name] = parseInt(inlineFormData[field.name]) || 0;
+        } else if (field.name === 'confidence') {
+          // Convert confidence percentage to decimal for storage
+          const confidenceValue = parseFloat(inlineFormData[field.name]) / 100;
+          itemData[field.name] = confidenceValue;
         } else {
           itemData[field.name] = inlineFormData[field.name];
         }
