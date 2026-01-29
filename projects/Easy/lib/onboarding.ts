@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { supabase } from './supabase_admin';
 
 export interface OnboardingData {
   role: string;
