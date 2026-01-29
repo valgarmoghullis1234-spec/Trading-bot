@@ -15,6 +15,18 @@ import { TermsOfService } from './components/TermsOfService';
 import { PrivacyPolicy } from './components/PrivacyPolicy';
 import { CookiePolicy } from './components/CookiePolicy';
 import { Security } from './components/Security';
+import { RiceScoringGuide } from './components/blog/RiceScoringGuide';
+import { TeamAlignmentPriorities } from './components/blog/TeamAlignmentPriorities';
+import { CommonMistakes } from './components/blog/CommonMistakes';
+import { DataDrivenDecisions } from './components/blog/DataDrivenDecisions';
+import { ProductRoadmap } from './components/blog/ProductRoadmap';
+import { UserFeedback } from './components/blog/UserFeedback';
+import { ProductMetrics } from './components/blog/ProductMetrics';
+import { AgilePrioritization } from './components/blog/AgilePrioritization';
+import { CustomerDevelopment } from './components/blog/CustomerDevelopment';
+import { StakeholderManagement } from './components/blog/StakeholderManagement';
+import { FeatureFlagging } from './components/blog/FeatureFlagging';
+import { ProductLedGrowth } from './components/blog/ProductLedGrowth';
 
 // Protected route component for authenticated users
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -126,6 +138,18 @@ const AppContent: React.FC = () => {
         <Route path="/contact" element={<Contact />} />
         <Route path="/careers" element={<Careers />} />
         <Route path="/blog" element={<Blog />} />
+        <Route path="/blog/rice-scoring-guide" element={<RiceScoringGuide />} />
+        <Route path="/blog/team-alignment-priorities" element={<TeamAlignmentPriorities />} />
+        <Route path="/blog/common-mistakes" element={<CommonMistakes />} />
+        <Route path="/blog/data-driven-decisions" element={<DataDrivenDecisions />} />
+        <Route path="/blog/product-roadmap" element={<ProductRoadmap />} />
+        <Route path="/blog/user-feedback" element={<UserFeedback />} />
+        <Route path="/blog/product-metrics" element={<ProductMetrics />} />
+        <Route path="/blog/agile-prioritization" element={<AgilePrioritization />} />
+        <Route path="/blog/customer-development" element={<CustomerDevelopment />} />
+        <Route path="/blog/stakeholder-management" element={<StakeholderManagement />} />
+        <Route path="/blog/feature-flagging" element={<FeatureFlagging />} />
+        <Route path="/blog/product-led-growth" element={<ProductLedGrowth />} />
         <Route path="/terms" element={<TermsOfService />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/cookies" element={<CookiePolicy />} />

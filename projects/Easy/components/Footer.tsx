@@ -40,7 +40,6 @@ export const Footer: React.FC = () => {
             <h3 className="text-white uppercase tracking-widest text-xs font-bold mb-4">Company</h3>
             <ul className="space-y-3">
               <li><Link to="/about" className="text-slate-400 hover:text-primary transition-colors">About Us</Link></li>
-              <li><Link to="/careers" className="text-slate-400 hover:text-primary transition-colors">Careers</Link></li>
               <li><Link to="/blog" className="text-slate-400 hover:text-primary transition-colors">Blog</Link></li>
               <li><Link to="/contact" className="text-slate-400 hover:text-primary transition-colors">Contact</Link></li>
             </ul>
