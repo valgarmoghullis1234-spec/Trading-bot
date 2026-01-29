@@ -1,161 +1,26 @@
 import React, { useState, useEffect } from 'react';
-import { Navbar } from './components/Navbar';
-import { Hero } from './components/Hero';
-import { Features } from './components/Features';
-import { InteractiveDemo } from './components/InteractiveDemo';
-import { Showcase } from './components/Showcase';
-import { CTA } from './components/CTA';
-import { Footer } from './components/Footer';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Auth } from './components/Auth';
 import { Onboarding } from './components/Onboarding';
 import { Dashboard } from './components/Dashboard';
 import { Projects } from './components/Projects';
-import { AuthProvider, useAuth } from './contexts/AuthContext';
+import { Landing } from './components/Landing';
+import { AboutUs } from './components/AboutUs';
+import { FeaturesPage } from './components/FeaturesPage';
+import { Contact } from './components/Contact';
+import { Careers } from './components/Careers';
+import { Blog } from './components/Blog';
+import { TermsOfService } from './components/TermsOfService';
+import { PrivacyPolicy } from './components/PrivacyPolicy';
+import { CookiePolicy } from './components/CookiePolicy';
+import { Security } from './components/Security';
 
-const AppContent: React.FC = () => {
-  const { user, profile, loading } = useAuth();
-  const [view, setView] = useState<'landing' | 'auth' | 'onboarding' | 'dashboard' | 'projects'>('landing');
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
-  const [initialCheckDone, setInitialCheckDone] = useState(false);
-
-  // Save current view to localStorage when it changes (except landing)
-  useEffect(() => {
-    if (view !== 'landing') {
-      localStorage.setItem('lastView', view);
-    } else {
-      localStorage.removeItem('lastView');
-    }
-  }, [view]);
-
-  // Check user authentication and onboarding status on initial load
-  useEffect(() => {
-    if (!loading && !initialCheckDone) {
-      const checkAuthAndRedirect = async () => {
-        console.log('🔍 Checking authentication status...');
-        
-        if (user) {
-          console.log('✅ User is authenticated:', user.email);
-          try {
-            const { hasCompletedOnboarding } = await import('./lib/onboarding');
-            const completed = await hasCompletedOnboarding();
-            
-            if (completed) {
-              console.log('✅ User completed onboarding, redirecting to dashboard');
-              setView('dashboard');
-            } else {
-              console.log('⚠️ User has not completed onboarding, redirecting to onboarding');
-              setView('onboarding');
-            }
-          } catch (error) {
-            console.error('❌ Error checking onboarding status:', error);
-            setView('onboarding');
-          }
-        } else {
-          console.log('⚠️ User not authenticated, staying on landing page');
-          setView('landing');
-        }
-        setInitialCheckDone(true);
-      };
-      
-      checkAuthAndRedirect();
-    }
-  }, [user, loading, initialCheckDone]);
-
-  // Handle auth state changes - redirect to login if user logs out (but not if user is intentionally going to auth)
-  useEffect(() => {
-    if (!loading && initialCheckDone && !user && view !== 'landing' && view !== 'auth') {
-      console.log('User logged out, redirecting to landing page');
-      setView('landing');
-    }
-  }, [user, loading, view, initialCheckDone]);
-
-  const handleStartOnboarding = () => {
-    if (user) {
-      // If user is logged in, check onboarding status and redirect appropriately
-      const checkOnboardingAndRedirect = async () => {
-        try {
-          const { hasCompletedOnboarding } = await import('./lib/onboarding');
-          const completed = await hasCompletedOnboarding();
-          
-          if (completed) {
-            setView('dashboard');
-          } else {
-            setView('onboarding');
-          }
-        } catch (error) {
-          console.error('Error checking onboarding status:', error);
-          setView('onboarding');
-        }
-      };
-      
-      checkOnboardingAndRedirect();
-    } else {
-      // If user is not logged in, show signup
-      setAuthMode('signup');
-      setView('auth');
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleLoginClick = () => {
-    setAuthMode('login');
-    setView('auth');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const handleAuthComplete = async (email: string, isNewUser: boolean = false) => {
-    console.log('handleAuthComplete called with:', { email, isNewUser, user: !!user });
-    
-    if (isNewUser) {
-      console.log('New user, setting view to onboarding');
-      setView('onboarding');
-      return;
-    }
-    
-    // For existing users, check onboarding status directly using auth state
-    const checkOnboardingAndRedirect = async () => {
-      try {
-        // Get current user directly from auth
-        const { getCurrentUser } = await import('./lib/auth');
-        const currentUser = await getCurrentUser();
-        
-        if (!currentUser) {
-          console.log('No current user found, waiting...');
-          // Wait a bit and try again
-          setTimeout(checkOnboardingAndRedirect, 500);
-          return;
-        }
-        
-        console.log('Current user found:', currentUser.id);
-        
-        // Check onboarding status
-        const { hasCompletedOnboarding } = await import('./lib/onboarding');
-        const completed = await hasCompletedOnboarding();
-        console.log('Onboarding completed:', completed);
-        
-        if (completed) {
-          console.log('User completed onboarding, showing dashboard');
-          setView('dashboard');
-        } else {
-          console.log('User has not completed onboarding, showing questionnaire');
-          setView('onboarding');
-        }
-      } catch (error) {
-        console.error('Error checking onboarding status:', error);
-        // Default to onboarding if there's an error
-        setView('onboarding');
-      }
-    };
-    
-    // Start checking immediately
-    checkOnboardingAndRedirect();
-  };
-
-  const handleQuestionnaireComplete = () => {
-    setView('dashboard');
-  };
-
-  if (loading || !initialCheckDone) {
+// Protected route component for authenticated users
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#101622] text-white flex items-center justify-center">
         <div className="text-center">
@@ -165,41 +30,149 @@ const AppContent: React.FC = () => {
       </div>
     );
   }
+  
+  if (!user) {
+    return <Navigate to="/auth" replace />;
+  }
+  
+  return <>{children}</>;
+};
 
-  if (view === 'auth') {
+// Auth redirect component
+const AuthRedirect: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, loading } = useAuth();
+  
+  if (loading) {
     return (
-      <Auth 
-        initialMode={authMode} 
-        onSuccess={handleAuthComplete} 
-        onCancel={() => setView('landing')} 
-      />
+      <div className="min-h-screen bg-[#101622] text-white flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-lg">Loading...</p>
+        </div>
+      </div>
     );
   }
-
-  if (view === 'onboarding') {
-    return <Onboarding onComplete={handleQuestionnaireComplete} />;
+  
+  if (user) {
+    return <Navigate to="/dashboard" replace />;
   }
+  
+  return <>{children}</>;
+};
 
-  if (view === 'dashboard') {
-    return <Dashboard onViewChange={setView} />;
-  }
+const AppContent: React.FC = () => {
+  const { user, profile, loading } = useAuth();
+  const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
 
-  if (view === 'projects') {
-    return <Projects onViewChange={setView} />;
-  }
+  const handleStartOnboarding = () => {
+    if (user) {
+      window.location.href = '/dashboard';
+    } else {
+      setAuthMode('signup');
+      window.location.href = '/auth';
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleLoginClick = () => {
+    setAuthMode('login');
+    window.location.href = '/auth';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleAuthComplete = async (email: string, isNewUser: boolean = false) => {
+    console.log('handleAuthComplete called with:', { email, isNewUser, user: !!user });
+    
+    if (isNewUser) {
+      window.location.href = '/onboarding';
+      return;
+    }
+    
+    // For existing users, check onboarding status
+    const checkOnboardingAndRedirect = async () => {
+      try {
+        const { getCurrentUser } = await import('./lib/auth');
+        const currentUser = await getCurrentUser();
+        
+        if (!currentUser) {
+          setTimeout(checkOnboardingAndRedirect, 500);
+          return;
+        }
+        
+        const { hasCompletedOnboarding } = await import('./lib/onboarding');
+        const completed = await hasCompletedOnboarding();
+        
+        window.location.href = completed ? '/dashboard' : '/onboarding';
+      } catch (error) {
+        console.error('Error checking onboarding status:', error);
+        window.location.href = '/onboarding';
+      }
+    };
+    
+    checkOnboardingAndRedirect();
+  };
+
+  const handleQuestionnaireComplete = () => {
+    window.location.href = '/dashboard';
+  };
 
   return (
-    <div className="min-h-screen flex flex-col scroll-smooth">
-      <Navbar onGetStarted={handleStartOnboarding} onLogin={handleLoginClick} user={profile} />
-      <main className="flex-1">
-        <Hero onGetStarted={handleStartOnboarding} />
-        <Features />
-        <InteractiveDemo />
-        <Showcase />
-        <CTA onGetStarted={handleStartOnboarding} />
-      </main>
-      <Footer />
-    </div>
+    <Router>
+      <Routes>
+        {/* Public Routes */}
+        <Route path="/" element={<Landing onGetStarted={handleStartOnboarding} onLogin={handleLoginClick} user={profile} />} />
+        <Route path="/about" element={<AboutUs />} />
+        <Route path="/features" element={<FeaturesPage />} />
+        <Route path="/contact" element={<Contact />} />
+        <Route path="/careers" element={<Careers />} />
+        <Route path="/blog" element={<Blog />} />
+        <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/cookies" element={<CookiePolicy />} />
+        <Route path="/security" element={<Security />} />
+        
+        {/* Auth Routes */}
+        <Route path="/auth" element={
+          <AuthRedirect>
+            <Auth 
+              initialMode={authMode} 
+              onSuccess={handleAuthComplete} 
+              onCancel={() => window.location.href = '/'} 
+            />
+          </AuthRedirect>
+        } />
+        
+        {/* Protected Routes */}
+        <Route path="/onboarding" element={
+          <ProtectedRoute>
+            <Onboarding onComplete={handleQuestionnaireComplete} />
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/dashboard" element={
+          <ProtectedRoute>
+            <Dashboard onViewChange={(view) => {
+              if (view === 'projects') {
+                window.location.href = '/projects';
+              }
+            }} />
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/projects" element={
+          <ProtectedRoute>
+            <Projects onViewChange={(view) => {
+              if (view === 'dashboard') {
+                window.location.href = '/dashboard';
+              }
+            }} />
+          </ProtectedRoute>
+        } />
+        
+        {/* Catch all route */}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </Router>
   );
 };
 

@@ -35,9 +35,6 @@ export const Hero: React.FC<HeroProps> = ({ onGetStarted }) => {
             >
               Start Prioritizing Free
             </button>
-            <button className="h-14 px-8 bg-card-dark/50 border border-border-dark hover:bg-card-dark text-white rounded-xl font-semibold text-lg transition-all hover:border-slate-400">
-              View Demo
-            </button>
           </div>
 
           <div className="flex items-center gap-2 text-sm text-slate-500">

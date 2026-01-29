@@ -3,6 +3,29 @@ import type { Database } from './supabase_admin';
 
 export type Profile = Database['public']['Tables']['profiles']['Row'];
 
+// Contact form submission
+export const submitContactForm = async (formData: {
+  name: string;
+  email: string;
+  company: string;
+  message: string;
+}) => {
+  const { data, error } = await supabase
+    .from('contact_submissions')
+    .insert([
+      {
+        name: formData.name,
+        email: formData.email,
+        company: formData.company,
+        message: formData.message,
+        created_at: new Date().toISOString()
+      }
+    ]);
+
+  if (error) throw error;
+  return data;
+};
+
 // Authentication functions
 export const signUp = async (email: string, password: string, fullName: string) => {
   const { data, error } = await supabase.auth.signUp({
