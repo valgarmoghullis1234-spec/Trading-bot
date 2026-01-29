@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Project, createProjectItem, getProjectItems, ProjectItem, updateProject } from '../lib/projects';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase_admin';
 import { getModelConfig } from '../lib/prioritizationModels';
 import { calculateAIScore, applyAIScoresToFormData } from '../lib/aiScoring';
 import { DynamicFormFields } from './DynamicFormFields';
@@ -1167,7 +1167,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                           Sort Options
                         </div>
                         
-                        {/* Manual Order */}
+                        {/* Manual Order - Always Available */}
                         <button
                           onClick={() => { setSortBy('manual'); setSortOrder('asc'); setActiveDropdown(null); }}
                           className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
@@ -1176,7 +1176,7 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                               : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
                           }`}
                         >
-                          <span>Manual Order (Drag & Drop)</span>
+                          <span>Manual Drag & Drop</span>
                           {sortBy === 'manual' && (
                             <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
                               <path d="M3,18H21V16H3V18M3,6V8H21V6H3M3,13H21V11H3V13Z"/>
@@ -1184,109 +1184,154 @@ export const ProjectDetail: React.FC<ProjectDetailProps> = ({ project, onBack, o
                           )}
                         </button>
                         
-                        {/* RICE Score */}
-                        <button
-                          onClick={() => { setSortBy('rice_score'); setSortOrder('desc'); setActiveDropdown(null); }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
-                            sortBy === 'rice_score' && sortOrder === 'desc'
-                              ? 'bg-blue-500/20 text-blue-300'
-                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
-                          }`}
-                        >
-                          <span>RICE Score</span>
-                          {sortBy === 'rice_score' && sortOrder === 'desc' && (
-                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M7,14L12,9L17,14H7Z"/>
-                            </svg>
-                          )}
-                        </button>
+                        {/* RICE Model Options */}
+                        {project.prioritization_model === 'RICE' && (
+                          <>
+                            {/* RICE Score */}
+                            <button
+                              onClick={() => { setSortBy('rice_score'); setSortOrder('desc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'rice_score' && sortOrder === 'desc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>RICE Score</span>
+                              {sortBy === 'rice_score' && sortOrder === 'desc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,14L12,9L17,14H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                            
+                            {/* Reach */}
+                            <button
+                              onClick={() => { setSortBy('reach'); setSortOrder('desc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'reach' && sortOrder === 'desc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Reach</span>
+                              {sortBy === 'reach' && sortOrder === 'desc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,14L12,9L17,14H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                            
+                            {/* Impact */}
+                            <button
+                              onClick={() => { setSortBy('impact'); setSortOrder('desc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'impact' && sortOrder === 'desc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Impact</span>
+                              {sortBy === 'impact' && sortOrder === 'desc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,14L12,9L17,14H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                            
+                            {/* Confidence */}
+                            <button
+                              onClick={() => { setSortBy('confidence'); setSortOrder('desc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'confidence' && sortOrder === 'desc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Confidence</span>
+                              {sortBy === 'confidence' && sortOrder === 'desc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,14L12,9L17,14H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                          </>
+                        )}
                         
-                        {/* RICE Score (Asc) */}
-                        <button
-                          onClick={() => { setSortBy('rice_score'); setSortOrder('asc'); setActiveDropdown(null); }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
-                            sortBy === 'rice_score' && sortOrder === 'asc'
-                              ? 'bg-blue-500/20 text-blue-300'
-                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
-                          }`}
-                        >
-                          <span>RICE Score (Low to High)</span>
-                          {sortBy === 'rice_score' && sortOrder === 'asc' && (
-                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M7,10L12,15L17,10H7Z"/>
-                            </svg>
-                          )}
-                        </button>
+                        {/* MoSCoW Model Options */}
+                        {project.prioritization_model === 'MoSCoW' && (
+                          <>
+                            {/* Priority Level */}
+                            <button
+                              onClick={() => { setSortBy('priority'); setSortOrder('asc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'priority' && sortOrder === 'asc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Priority Level</span>
+                              {sortBy === 'priority' && sortOrder === 'asc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,10L12,15L17,10H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                            
+                            {/* Business Value */}
+                            <button
+                              onClick={() => { setSortBy('business_value'); setSortOrder('desc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'business_value' && sortOrder === 'desc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Business Value</span>
+                              {sortBy === 'business_value' && sortOrder === 'desc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,14L12,9L17,14H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                            
+                            {/* Implementation Effort */}
+                            <button
+                              onClick={() => { setSortBy('implementation_effort'); setSortOrder('asc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'implementation_effort' && sortOrder === 'asc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Implementation Effort</span>
+                              {sortBy === 'implementation_effort' && sortOrder === 'asc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,10L12,15L17,10H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                            
+                            {/* Risk Level */}
+                            <button
+                              onClick={() => { setSortBy('risk_level'); setSortOrder('asc'); setActiveDropdown(null); }}
+                              className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
+                                sortBy === 'risk_level' && sortOrder === 'asc'
+                                  ? 'bg-blue-500/20 text-blue-300'
+                                  : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
+                              }`}
+                            >
+                              <span>Risk Level</span>
+                              {sortBy === 'risk_level' && sortOrder === 'asc' && (
+                                <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M7,10L12,15L17,10H7Z"/>
+                                </svg>
+                              )}
+                            </button>
+                          </>
+                        )}
                         
-                        {/* Reach */}
-                        <button
-                          onClick={() => { setSortBy('reach'); setSortOrder('desc'); setActiveDropdown(null); }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
-                            sortBy === 'reach' && sortOrder === 'desc'
-                              ? 'bg-blue-500/20 text-blue-300'
-                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
-                          }`}
-                        >
-                          <span>Reach</span>
-                          {sortBy === 'reach' && sortOrder === 'desc' && (
-                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M7,14L12,9L17,14H7Z"/>
-                            </svg>
-                          )}
-                        </button>
-                        
-                        {/* Impact */}
-                        <button
-                          onClick={() => { setSortBy('impact'); setSortOrder('desc'); setActiveDropdown(null); }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
-                            sortBy === 'impact' && sortOrder === 'desc'
-                              ? 'bg-blue-500/20 text-blue-300'
-                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
-                          }`}
-                        >
-                          <span>Impact</span>
-                          {sortBy === 'impact' && sortOrder === 'desc' && (
-                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M7,14L12,9L17,14H7Z"/>
-                            </svg>
-                          )}
-                        </button>
-                        
-                        {/* Confidence */}
-                        <button
-                          onClick={() => { setSortBy('confidence'); setSortOrder('desc'); setActiveDropdown(null); }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
-                            sortBy === 'confidence' && sortOrder === 'desc'
-                              ? 'bg-blue-500/20 text-blue-300'
-                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
-                          }`}
-                        >
-                          <span>Confidence</span>
-                          {sortBy === 'confidence' && sortOrder === 'desc' && (
-                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M7,14L12,9L17,14H7Z"/>
-                            </svg>
-                          )}
-                        </button>
-                        
-                        {/* Effort */}
-                        <button
-                          onClick={() => { setSortBy('effort'); setSortOrder('asc'); setActiveDropdown(null); }}
-                          className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${
-                            sortBy === 'effort' && sortOrder === 'asc'
-                              ? 'bg-blue-500/20 text-blue-300'
-                              : 'hover:bg-[#2d3748] text-gray-300 hover:text-white'
-                          }`}
-                        >
-                          <span>Effort (Low to High)</span>
-                          {sortBy === 'effort' && sortOrder === 'asc' && (
-                            <svg className="w-4 h-4 text-blue-400" fill="currentColor" viewBox="0 0 24 24">
-                              <path d="M7,10L12,15L17,10H7Z"/>
-                            </svg>
-                          )}
-                        </button>
-                        
-                        {/* Title */}
+                        {/* Common Options - Always Available */}
+                        <div className="border-t border-[#2d3748] my-2"></div>
                         <button
                           onClick={() => { setSortBy('title'); setSortOrder('asc'); setActiveDropdown(null); }}
                           className={`w-full flex items-center justify-between px-3 py-2 rounded-lg transition-colors text-sm ${

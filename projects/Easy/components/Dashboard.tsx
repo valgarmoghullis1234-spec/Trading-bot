@@ -949,21 +949,31 @@ export const Dashboard: React.FC<{ onViewChange?: (view: string) => void }> = ({
                   {[
                     { id: 'RICE', name: 'RICE', description: 'Reach, Impact, Confidence, Effort' },
                     { id: 'MoSCoW', name: 'MoSCoW', description: 'Must, Should, Could, Won\'t' },
-                    { id: 'ICE', name: 'ICE', description: 'Impact, Confidence, Ease' },
-                    { id: 'Value vs Effort', name: 'Value vs Effort', description: 'Value vs Effort Matrix' }
+                    { id: 'ICE', name: 'ICE', description: 'Impact, Confidence, Ease', disabled: true },
+                    { id: 'Value vs Effort', name: 'Value vs Effort', description: 'Value vs Effort Matrix', disabled: true }
                   ].map((model) => (
                     <button
                       key={model.id}
                       type="button"
-                      onClick={() => setFormData(prev => ({ ...prev, prioritizationModel: model.id }))}
-                      className={`p-4 rounded-lg border transition-all text-left ${
-                        formData.prioritizationModel === model.id
+                      onClick={() => !model.disabled && setFormData(prev => ({ ...prev, prioritizationModel: model.id }))}
+                      disabled={model.disabled}
+                      className={`p-4 rounded-lg border transition-all text-left relative ${
+                        formData.prioritizationModel === model.id && !model.disabled
                           ? 'bg-primary/10 border-primary text-primary'
+                          : model.disabled
+                          ? 'bg-gray-800/30 border-gray-700/50 text-gray-500 cursor-not-allowed opacity-60'
                           : 'bg-background-dark border-border-dark hover:border-primary/50 hover:bg-card-dark/50'
                       }`}
                     >
                       <div className="font-semibold mb-1">{model.name}</div>
                       <div className="text-xs text-gray-400">{model.description}</div>
+                      {model.disabled && (
+                        <div className="absolute top-2 right-2">
+                          <span className="text-xs bg-yellow-500/20 text-yellow-400 px-2 py-1 rounded-full font-medium">
+                            Coming Soon
+                          </span>
+                        </div>
+                      )}
                     </button>
                   ))}
                 </div>

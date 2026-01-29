@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Logo } from '../constants';
 import { signUp, signIn, signInWithGoogle } from '../lib/auth';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase_admin';
 
 interface AuthProps {
   initialMode: 'login' | 'signup';

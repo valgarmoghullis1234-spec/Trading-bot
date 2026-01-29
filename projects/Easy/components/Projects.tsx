@@ -204,17 +204,22 @@ export const Projects: React.FC<{ onViewChange?: (view: string) => void }> = ({ 
 
   // Loading skeleton component
 const ProjectSkeleton = () => (
-  <div className="bg-gradient-to-br from-[#1e293b] to-[#0f172a] border border-[#334155] rounded-2xl p-6 animate-pulse">
+  <div className="bg-gradient-to-br from-card-dark to-background-dark border border-border-dark rounded-2xl p-6 animate-pulse">
     <div className="flex justify-between items-start mb-6">
-      <div className="w-14 h-14 bg-[#334155] rounded-xl"></div>
-      <div className="w-20 h-6 bg-[#334155] rounded-full"></div>
+      <div className="w-14 h-14 bg-gradient-to-br from-primary/20 to-primary/10 rounded-2xl"></div>
+      <div className="w-20 h-6 bg-slate-700/50 rounded-full"></div>
     </div>
-    <div className="h-6 bg-[#334155] rounded-lg mb-3 w-3/4"></div>
-    <div className="h-4 bg-[#334155] rounded-lg mb-6 w-full"></div>
-    <div className="h-4 bg-[#334155] rounded-lg mb-4 w-1/2"></div>
-    <div className="flex justify-between pt-4 border-t border-[#334155]">
-      <div className="h-3 bg-[#334155] rounded w-20"></div>
-      <div className="h-3 bg-[#334155] rounded w-16"></div>
+    <div className="space-y-4">
+      <div className="h-6 bg-slate-700/50 rounded-lg w-3/4"></div>
+      <div className="h-4 bg-slate-700/50 rounded-lg w-full"></div>
+      <div className="h-4 bg-slate-700/50 rounded-lg w-5/6"></div>
+      <div className="flex items-center gap-4">
+        <div className="h-4 bg-slate-700/50 rounded w-8"></div>
+        <div className="h-4 bg-slate-700/50 rounded w-16"></div>
+      </div>
+    </div>
+    <div className="pt-4 border-t border-border-dark/50 mt-4">
+      <div className="h-3 bg-slate-700/50 rounded w-24"></div>
     </div>
   </div>
 );
@@ -350,13 +355,21 @@ const filteredProjects = useMemo(() => {
             {/* Page Content */}
             <main className="flex-1 overflow-auto">
               {initialLoad ? (
-                <div className="p-6">
-                  <div className="mb-6">
-                    <div className="h-8 bg-[#334155] rounded-lg w-48 mb-2 animate-pulse"></div>
-                    <div className="h-4 bg-[#334155] rounded-lg w-32 animate-pulse"></div>
+                <div className="p-8">
+                  <div className="mb-8">
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <div className="h-10 bg-slate-700/50 rounded-lg w-32 mb-2 animate-pulse"></div>
+                        <div className="h-6 bg-slate-700/50 rounded-lg w-64 animate-pulse"></div>
+                      </div>
+                      <div className="text-right">
+                        <div className="h-8 bg-slate-700/50 rounded-lg w-16 mb-1 animate-pulse"></div>
+                        <div className="h-4 bg-slate-700/50 rounded-lg w-24 animate-pulse"></div>
+                      </div>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
                       <ProjectSkeleton key={i} />
                     ))}
                   </div>
@@ -388,56 +401,116 @@ const filteredProjects = useMemo(() => {
                   </div>
                 </div>
               ) : (
-                <div className="p-6">
-                  <div className="mb-6">
-                    <h1 className="text-3xl font-bold mb-2">All Projects</h1>
-                    <p className="text-gray-400">
-                      {filteredProjects.length} {filteredProjects.length === 1 ? 'project' : 'projects'} found
-                    </p>
+                <div className="p-8">
+                  {/* Page Header */}
+                  <div className="mb-8">
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <h1 className="text-4xl font-bold text-white mb-2">Projects</h1>
+                        <p className="text-slate-400 text-lg">
+                          Manage and organize your prioritization projects
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="text-right">
+                          <p className="text-2xl font-bold text-primary">{filteredProjects.length}</p>
+                          <p className="text-sm text-slate-400">Total Projects</p>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {/* Projects Grid */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                     {filteredProjects.map((project) => (
                       <div 
                         key={project.id} 
-                        className="bg-[#1a1f2e] border border-[#2d3748] rounded-xl p-6 hover:border-primary/50 hover:shadow-lg transition-all cursor-pointer"
+                        className="group relative bg-gradient-to-br from-card-dark to-background-dark border border-border-dark rounded-2xl p-6 hover:border-primary/30 hover:shadow-xl hover:shadow-primary/5 transition-all duration-300 cursor-pointer transform hover:-translate-y-1"
                         onClick={() => setSelectedProject(project)}
                       >
-                        <div className="flex justify-between items-start mb-4">
-                          <div className="w-12 h-12 bg-[#135bec]/20 rounded-lg flex items-center justify-center">
+                        {/* Project Header */}
+                        <div className="flex justify-between items-start mb-6">
+                          <div className="w-14 h-14 bg-gradient-to-br from-primary/20 to-primary/10 rounded-2xl flex items-center justify-center group-hover:from-primary/30 group-hover:to-primary/20 transition-all duration-300">
                             <FolderIcon />
                           </div>
-                          <span className={`px-2 py-1 text-xs rounded-full border ${
+                          <span className={`px-3 py-1 text-xs font-medium rounded-full border backdrop-blur-sm ${
                             project.status === 'active' 
-                              ? 'bg-[#10b981]/20 text-[#10b981] border-[#10b981]/30'
-                              : 'bg-[#6b7280]/20 text-[#6b7280] border-[#6b7280]/30'
+                              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20'
+                              : 'bg-slate-500/10 text-slate-400 border-slate-500/20'
                           }`}>
                             {project.status}
                           </span>
                         </div>
                         
-                        <h3 className="text-lg font-semibold text-white mb-2">{project.name}</h3>
-                        <p className="text-[#9ca3af] text-sm mb-4">{project.description}</p>
-                        
-                        <div className="flex items-center justify-between text-sm">
-                          <div className="flex items-center gap-4">
-                            <span className="text-gray-400">
-                              {project.items_count || 0} items
-                            </span>
-                            <span className="text-gray-400">
-                              {project.prioritization_model}
-                            </span>
+                        {/* Project Content */}
+                        <div className="space-y-4">
+                          <div>
+                            <h3 className="text-xl font-bold text-white mb-2 group-hover:text-primary transition-colors duration-300">
+                              {project.name}
+                            </h3>
+                            <p className="text-slate-400 text-sm leading-relaxed line-clamp-2">
+                              {project.description || 'No description available'}
+                            </p>
+                          </div>
+                          
+                          {/* Project Stats */}
+                          <div className="flex items-center justify-between text-sm">
+                            <div className="flex items-center gap-4">
+                              <div className="flex items-center gap-1">
+                                <svg className="w-4 h-4 text-slate-500" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/>
+                                </svg>
+                                <span className="text-slate-400">
+                                  {project.items_count || 0}
+                                </span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <svg className="w-4 h-4 text-slate-500" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/>
+                                </svg>
+                                <span className="text-slate-400 text-xs uppercase">
+                                  {project.prioritization_model}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Project Footer */}
+                          <div className="pt-4 border-t border-border-dark/50">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2 text-xs text-slate-500">
+                                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"/>
+                                </svg>
+                                <span>Updated {new Date(project.updated_at).toLocaleDateString()}</span>
+                              </div>
+                              <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                                <svg className="w-4 h-4 text-primary" fill="currentColor" viewBox="0 0 24 24">
+                                  <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/>
+                                </svg>
+                              </div>
+                            </div>
                           </div>
                         </div>
 
-                        <div className="mt-4 pt-4 border-t border-[#2d3748]">
-                          <div className="flex items-center gap-2 text-xs text-gray-400">
-                            <span>Updated {new Date(project.updated_at).toLocaleDateString()}</span>
-                          </div>
-                        </div>
+                        {/* Hover Overlay */}
+                        <div className="absolute inset-0 bg-gradient-to-t from-primary/5 to-transparent rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"></div>
                       </div>
                     ))}
                   </div>
+
+                  {/* Empty State for Filtered Results */}
+                  {filteredProjects.length === 0 && searchTerm && (
+                    <div className="flex flex-col items-center justify-center py-16">
+                      <div className="w-16 h-16 bg-slate-700/50 rounded-2xl flex items-center justify-center mb-4">
+                        <SearchIcon />
+                      </div>
+                      <h3 className="text-xl font-semibold text-white mb-2">No projects found</h3>
+                      <p className="text-slate-400 text-center max-w-md">
+                        No projects match your search criteria. Try adjusting your search terms.
+                      </p>
+                    </div>
+                  )}
                 </div>
               )}
             </main>
