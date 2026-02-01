@@ -27,6 +27,7 @@ import { CustomerDevelopment } from './components/blog/CustomerDevelopment';
 import { StakeholderManagement } from './components/blog/StakeholderManagement';
 import { FeatureFlagging } from './components/blog/FeatureFlagging';
 import { ProductLedGrowth } from './components/blog/ProductLedGrowth';
+import { handleOAuthCallback } from './lib/auth';
 
 // Protected route component for authenticated users
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -70,6 +71,66 @@ const AuthRedirect: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   }
   
   return <>{children}</>;
+};
+
+// OAuth Callback component
+const OAuthCallback: React.FC = () => {
+  const { user, loading } = useAuth();
+  const [processing, setProcessing] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const processCallback = async () => {
+      try {
+        console.log('Processing OAuth callback...');
+        await handleOAuthCallback();
+        console.log('OAuth callback processed successfully');
+        
+        // Wait a moment for auth state to update
+        setTimeout(() => {
+          setProcessing(false);
+          window.location.href = '/dashboard';
+        }, 1000);
+      } catch (err: any) {
+        console.error('OAuth callback error:', err);
+        setError(err.message || 'Authentication failed');
+        setProcessing(false);
+      }
+    };
+
+    processCallback();
+  }, []);
+
+  if (processing) {
+    return (
+      <div className="min-h-screen bg-[#101622] text-white flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-lg">Completing authentication...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-[#101622] text-white flex items-center justify-center">
+        <div className="text-center max-w-md">
+          <div className="text-red-400 mb-4">❌</div>
+          <h2 className="text-2xl font-bold mb-4">Authentication Failed</h2>
+          <p className="text-gray-300 mb-6">{error}</p>
+          <button 
+            onClick={() => window.location.href = '/auth'}
+            className="bg-primary hover:bg-primary/90 text-white px-6 py-3 rounded-lg font-medium"
+          >
+            Try Again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return <Navigate to="/dashboard" replace />;
 };
 
 const AppContent: React.FC = () => {
@@ -165,6 +226,8 @@ const AppContent: React.FC = () => {
             />
           </AuthRedirect>
         } />
+        
+        <Route path="/auth/callback" element={<OAuthCallback />} />
         
         {/* Protected Routes */}
         <Route path="/onboarding" element={

@@ -124,7 +124,11 @@ export const signInWithGoogle = async () => {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      redirectTo: `${window.location.origin}/`,
+      redirectTo: `${window.location.origin}/auth/callback`,
+      queryParams: {
+        access_type: 'offline',
+        prompt: 'consent',
+      },
     },
   });
 
@@ -136,12 +140,34 @@ export const signInWithGitHub = async () => {
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'github',
     options: {
-      redirectTo: `${window.location.origin}/`,
+      redirectTo: `${window.location.origin}/auth/callback`,
     },
   });
 
   if (error) throw error;
   return data;
+};
+
+// Handle OAuth callback
+export const handleOAuthCallback = async () => {
+  const { data, error } = await supabase.auth.getSession();
+  
+  if (error) {
+    console.error('OAuth callback error:', error);
+    throw error;
+  }
+  
+  if (data.session) {
+    console.log('OAuth session established:', data.session);
+    // Create profile if it doesn't exist
+    try {
+      await getCurrentProfile();
+    } catch (profileError) {
+      console.log('Profile creation handled in getCurrentProfile');
+    }
+  }
+  
+  return data.session;
 };
 
 // Password reset
