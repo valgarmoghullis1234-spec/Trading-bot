@@ -151,25 +151,42 @@ export const signInWithGitHub = async () => {
 // Handle OAuth callback
 export const handleOAuthCallback = async () => {
   try {
-    // First, let Supabase handle the hash fragment automatically
-    const { data, error } = await supabase.auth.getSession();
+    console.log('Processing OAuth callback...');
+    console.log('Current URL:', window.location.href);
     
-    if (error) {
-      console.error('OAuth callback error:', error);
-      throw error;
-    }
-    
-    // If no session from hash fragment, try to get current user
-    if (!data.session) {
+    // Manually parse hash fragment if present
+    if (window.location.hash && window.location.hash.includes('access_token')) {
+      console.log('Hash fragment detected, parsing manually...');
+      
+      // Use Supabase's built-in hash fragment handling
+      const { data, error } = await supabase.auth.getSession();
+      
+      if (error) {
+        console.error('Error getting session from hash:', error);
+        throw error;
+      }
+      
+      if (data.session) {
+        console.log('Session established from hash:', data.session);
+        // Create profile if it doesn't exist
+        try {
+          await getCurrentProfile();
+        } catch (profileError) {
+          console.log('Profile creation handled in getCurrentProfile');
+        }
+        return data.session.user;
+      }
+      
+      // If no session from hash, try to get user directly
       const { data: userData, error: userError } = await supabase.auth.getUser();
       
       if (userError) {
-        console.error('Error getting user:', userError);
+        console.error('Error getting user from hash:', userError);
         throw userError;
       }
       
       if (userData.user) {
-        console.log('User found from hash fragment:', userData.user);
+        console.log('User established from hash:', userData.user);
         // Create profile if it doesn't exist
         try {
           await getCurrentProfile();
@@ -178,22 +195,27 @@ export const handleOAuthCallback = async () => {
         }
         return userData.user;
       }
-    } else {
-      console.log('Session found:', data.session);
-      // Create profile if it doesn't exist
-      try {
-        await getCurrentProfile();
-      } catch (profileError) {
-        console.log('Profile creation handled in getCurrentProfile');
-      }
-      return data.session.user;
     }
     
-    throw new Error('No authentication data found');
+    throw new Error('No authentication data found in hash fragment');
   } catch (error) {
     console.error('OAuth callback processing error:', error);
     throw error;
   }
+};
+
+// Manual hash fragment parser (fallback)
+export const parseHashFragment = () => {
+  const hash = window.location.hash.substring(1); // Remove #
+  const params = new URLSearchParams(hash);
+  
+  return {
+    access_token: params.get('access_token'),
+    refresh_token: params.get('refresh_token'),
+    expires_in: params.get('expires_in'),
+    token_type: params.get('token_type'),
+    provider_token: params.get('provider_token')
+  };
 };
 
 // Password reset

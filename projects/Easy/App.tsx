@@ -150,24 +150,30 @@ const AppContent: React.FC = () => {
 
   // Check for OAuth tokens on app load
   useEffect(() => {
-    const checkOAuthTokens = async () => {
+    const checkOAuthTokens = () => {
       if (window.location.hash && window.location.hash.includes('access_token')) {
-        console.log('OAuth tokens detected on app load, processing...');
-        try {
-          await handleOAuthCallback();
-          console.log('OAuth tokens processed successfully');
-          // Redirect to dashboard after processing
-          window.location.href = '/dashboard';
-        } catch (error) {
-          console.error('Error processing OAuth tokens:', error);
-        }
+        console.log('OAuth tokens detected on app load, letting AuthContext handle...');
+        
+        // Clear the hash to prevent issues
+        window.location.hash = '';
+        
+        // The AuthContext will handle the rest through onAuthStateChange
+        // Just wait a bit and then redirect if user is authenticated
+        setTimeout(() => {
+          if (user) {
+            console.log('User authenticated after OAuth, redirecting to dashboard');
+            window.location.href = '/dashboard';
+          } else {
+            console.log('User not authenticated after OAuth, staying on current page');
+          }
+        }, 2000);
       }
     };
 
     if (!loading) {
       checkOAuthTokens();
     }
-  }, [loading]);
+  }, [loading, user]);
 
   const handleStartOnboarding = () => {
     if (user) {
