@@ -127,17 +127,6 @@ export const Auth: React.FC<AuthProps> = ({ initialMode, onSuccess, onCancel }) 
     }
   };
 
-  const handleGoogleAuth = async () => {
-    setIsLoading(true);
-    try {
-      await signInWithGoogle();
-      // The redirect will handle the rest
-    } catch (error: any) {
-      setError(error.message || 'Google authentication failed. Please try again.');
-      setIsLoading(false);
-    }
-  };
-
   return (
     <div className="min-h-screen bg-background-dark flex flex-col items-center justify-center p-6 relative overflow-hidden">
       {/* Decorative Orbs */}
