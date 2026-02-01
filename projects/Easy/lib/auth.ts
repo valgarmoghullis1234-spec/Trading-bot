@@ -150,24 +150,50 @@ export const signInWithGitHub = async () => {
 
 // Handle OAuth callback
 export const handleOAuthCallback = async () => {
-  const { data, error } = await supabase.auth.getSession();
-  
-  if (error) {
-    console.error('OAuth callback error:', error);
+  try {
+    // First, let Supabase handle the hash fragment automatically
+    const { data, error } = await supabase.auth.getSession();
+    
+    if (error) {
+      console.error('OAuth callback error:', error);
+      throw error;
+    }
+    
+    // If no session from hash fragment, try to get current user
+    if (!data.session) {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      
+      if (userError) {
+        console.error('Error getting user:', userError);
+        throw userError;
+      }
+      
+      if (userData.user) {
+        console.log('User found from hash fragment:', userData.user);
+        // Create profile if it doesn't exist
+        try {
+          await getCurrentProfile();
+        } catch (profileError) {
+          console.log('Profile creation handled in getCurrentProfile');
+        }
+        return userData.user;
+      }
+    } else {
+      console.log('Session found:', data.session);
+      // Create profile if it doesn't exist
+      try {
+        await getCurrentProfile();
+      } catch (profileError) {
+        console.log('Profile creation handled in getCurrentProfile');
+      }
+      return data.session.user;
+    }
+    
+    throw new Error('No authentication data found');
+  } catch (error) {
+    console.error('OAuth callback processing error:', error);
     throw error;
   }
-  
-  if (data.session) {
-    console.log('OAuth session established:', data.session);
-    // Create profile if it doesn't exist
-    try {
-      await getCurrentProfile();
-    } catch (profileError) {
-      console.log('Profile creation handled in getCurrentProfile');
-    }
-  }
-  
-  return data.session;
 };
 
 // Password reset

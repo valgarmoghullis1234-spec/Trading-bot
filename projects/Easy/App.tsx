@@ -83,14 +83,24 @@ const OAuthCallback: React.FC = () => {
     const processCallback = async () => {
       try {
         console.log('Processing OAuth callback...');
-        await handleOAuthCallback();
-        console.log('OAuth callback processed successfully');
+        console.log('Current URL:', window.location.href);
+        
+        // Check if we have hash fragments with tokens
+        if (window.location.hash && window.location.hash.includes('access_token')) {
+          console.log('Hash tokens detected, processing...');
+          await handleOAuthCallback();
+        }
         
         // Wait a moment for auth state to update
         setTimeout(() => {
           setProcessing(false);
-          window.location.href = '/dashboard';
-        }, 1000);
+          // Check if user is authenticated after processing
+          if (user) {
+            window.location.href = '/dashboard';
+          } else {
+            setError('Authentication failed - no user session found');
+          }
+        }, 2000);
       } catch (err: any) {
         console.error('OAuth callback error:', err);
         setError(err.message || 'Authentication failed');
@@ -99,7 +109,7 @@ const OAuthCallback: React.FC = () => {
     };
 
     processCallback();
-  }, []);
+  }, [user]);
 
   if (processing) {
     return (
@@ -107,6 +117,7 @@ const OAuthCallback: React.FC = () => {
         <div className="text-center">
           <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
           <p className="text-lg">Completing authentication...</p>
+          <p className="text-sm text-gray-400 mt-2">Please wait while we set up your account</p>
         </div>
       </div>
     );
@@ -136,6 +147,27 @@ const OAuthCallback: React.FC = () => {
 const AppContent: React.FC = () => {
   const { user, profile, loading } = useAuth();
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('signup');
+
+  // Check for OAuth tokens on app load
+  useEffect(() => {
+    const checkOAuthTokens = async () => {
+      if (window.location.hash && window.location.hash.includes('access_token')) {
+        console.log('OAuth tokens detected on app load, processing...');
+        try {
+          await handleOAuthCallback();
+          console.log('OAuth tokens processed successfully');
+          // Redirect to dashboard after processing
+          window.location.href = '/dashboard';
+        } catch (error) {
+          console.error('Error processing OAuth tokens:', error);
+        }
+      }
+    };
+
+    if (!loading) {
+      checkOAuthTokens();
+    }
+  }, [loading]);
 
   const handleStartOnboarding = () => {
     if (user) {
