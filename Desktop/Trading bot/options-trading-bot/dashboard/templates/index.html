@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Options Trading Bot - Dashboard</title>
+<script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+/* ── CSS Variables / Dark Theme ──────────────────────────── */
+:root {
+  --bg-primary: #0d1117;
+  --bg-secondary: #161b22;
+  --bg-card: #1c2128;
+  --bg-input: #21262d;
+  --border: #30363d;
+  --text-primary: #e6edf3;
+  --text-secondary: #8b949e;
+  --text-muted: #6e7681;
+  --accent-blue: #58a6ff;
+  --accent-green: #3fb950;
+  --accent-red: #f85149;
+  --accent-orange: #d29922;
+  --accent-purple: #bc8cff;
+  --accent-cyan: #39d2c0;
+  --font-mono: 'Consolas', 'Monaco', 'Courier New', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+  --radius: 8px;
+  --shadow: 0 2px 8px rgba(0,0,0,.4);
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; }
+body {
+  font-family: var(--font-sans);
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  min-height: 100vh;
+}
+a { color: var(--accent-blue); text-decoration: none; }
+
+/* ── Header ──────────────────────────────────────────────── */
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 24px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 100;
+}
+.header h1 { font-size: 1.15rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.header h1 span.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-green); display: inline-block; animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.header-right { display: flex; align-items: center; gap: 16px; }
+.clock { font-family: var(--font-mono); color: var(--text-secondary); font-size: .85rem; }
+.btn-squareoff {
+  background: var(--accent-red); color: #fff; border: none; padding: 8px 18px;
+  border-radius: var(--radius); font-weight: 600; cursor: pointer;
+  font-size: .85rem; transition: opacity .2s;
+}
+.btn-squareoff:hover { opacity: .85; }
+.btn-pause-trading {
+  background: #b45309; color: #fff; border: none; padding: 8px 18px;
+  border-radius: var(--radius); font-weight: 600; cursor: pointer;
+  font-size: .85rem; transition: opacity .2s;
+}
+.btn-pause-trading.paused {
+  background: #15803d;
+}
+.btn-pause-trading:hover { opacity: .85; }
+#pause-banner {
+  display: none;
+  background: #3d2e00; color: #d29922;
+  text-align: center; padding: 8px 16px;
+  font-weight: 600; font-size: .9rem;
+  border-bottom: 2px solid #b45309;
+}
+
+/* ── Close Position Button ────────────────────────────── */
+.btn-close-pos {
+  background: var(--accent-red); color: #fff; border: none; padding: 4px 10px;
+  border-radius: 4px; font-weight: 600; cursor: pointer;
+  font-size: .8rem; transition: all .2s;
+}
+.btn-close-pos:hover { opacity: .85; transform: scale(1.1); }
+
+/* ── Tabs ────────────────────────────────────────────────── */
+.tabs {
+  display: flex; gap: 0; background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border); padding: 0 24px;
+}
+.tab-btn {
+  background: none; border: none; color: var(--text-secondary);
+  padding: 10px 18px; font-size: .85rem; cursor: pointer;
+  border-bottom: 2px solid transparent; transition: all .2s;
+}
+.tab-btn:hover { color: var(--text-primary); }
+.tab-btn.active { color: var(--accent-blue); border-bottom-color: var(--accent-blue); }
+
+/* ── Content Area ────────────────────────────────────────── */
+.content { padding: 20px 24px; max-width: 1440px; margin: 0 auto; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ── Cards & Grid ────────────────────────────────────────── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.card {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow);
+}
+.card-title { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-secondary); margin-bottom: 8px; }
+.card-value { font-size: 1.6rem; font-weight: 700; font-family: var(--font-mono); }
+.card-value.green { color: var(--accent-green); }
+.card-value.red { color: var(--accent-red); }
+.card-value.blue { color: var(--accent-blue); }
+.card-change { font-size: .8rem; font-family: var(--font-mono); margin-top: 4px; }
+.card-change.up { color: var(--accent-green); }
+.card-change.down { color: var(--accent-red); }
+.card-change.flat { color: var(--text-muted); }
+@keyframes flash-green { 0%{background:rgba(63,185,80,.2)} 100%{background:transparent} }
+@keyframes flash-red { 0%{background:rgba(248,81,73,.2)} 100%{background:transparent} }
+.flash-up { animation: flash-green .6s ease-out; }
+.flash-down { animation: flash-red .6s ease-out; }
+
+/* ── Status Badge ────────────────────────────────────────── */
+.badge {
+  display: inline-block; padding: 4px 12px; border-radius: 12px;
+  font-size: .75rem; font-weight: 600; text-transform: uppercase;
+}
+.badge-STANDBY { background: #30363d; color: var(--text-secondary); }
+.badge-OBSERVING { background: #1f3a5f; color: var(--accent-blue); }
+.badge-ACTIVE { background: #1a3a2a; color: var(--accent-green); }
+.badge-EXIT_ONLY { background: #3d2e00; color: var(--accent-orange); }
+.badge-LOCKED { background: #3d1418; color: var(--accent-red); }
+
+/* ── Tables ──────────────────────────────────────────────── */
+table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+th { text-align: left; padding: 10px 12px; color: var(--text-secondary); border-bottom: 1px solid var(--border); font-weight: 600; font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+tr:hover td { background: rgba(88,166,255,.04); }
+.pnl-pos { color: var(--accent-green); }
+.pnl-neg { color: var(--accent-red); }
+
+/* ── Open Positions enhancements ──────────────────────────── */
+/* SL proximity: whole row tinted when LTP is close to stop */
+tr.sl-warning td { background: rgba(210,153,34,.07) !important; }
+tr.sl-critical td { background: rgba(248,81,73,.13) !important; }
+tr.sl-critical .sl-cell { color: var(--accent-red); font-weight: 700; }
+tr.sl-warning .sl-cell { color: var(--accent-orange); font-weight: 600; }
+/* Spread group header rows */
+tr.spread-header td {
+  background: rgba(88,166,255,.08) !important;
+  border-top: 1px solid rgba(88,166,255,.3);
+  border-bottom: 1px solid rgba(88,166,255,.15);
+  font-weight: 600;
+  font-size: .85rem;
+  letter-spacing: .02em;
+}
+tr.spread-header:hover td { background: rgba(88,166,255,.12) !important; }
+/* Spread leg rows - indented and muted */
+tr.spread-leg td {
+  background: rgba(88,166,255,.02) !important;
+  color: var(--text-secondary);
+  font-size: .82rem;
+  padding-left: 28px;
+}
+tr.spread-leg:hover td { background: rgba(88,166,255,.06) !important; }
+/* Close button styling */
+.btn-close {
+  background: var(--accent-red);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-weight: 600;
+  transition: all .2s;
+  font-size: .85rem;
+}
+.btn-close:hover { opacity: .8; transform: scale(1.15); }
+/* Standalone (non-spread) position highlight — subtle background tint */
+tr.solo-position td { background: rgba(188,140,255,0.08) !important; }
+/* DTE expiry-today badge */
+.dte-today { color: var(--accent-red); font-weight: 700; font-size: .78rem; }
+
+/* ── Signal Card ─────────────────────────────────────────── */
+.signal-card {
+  background: linear-gradient(135deg, #1a2332, #1c2128);
+  border: 1px solid var(--accent-blue);
+  border-radius: var(--radius); padding: 20px; margin-top: 16px;
+}
+.signal-card h3 { font-size: .9rem; color: var(--accent-blue); margin-bottom: 12px; }
+.signal-row { display: flex; gap: 24px; flex-wrap: wrap; }
+.signal-item label { display: block; font-size: .7rem; text-transform: uppercase; color: var(--text-muted); }
+.signal-item span { font-family: var(--font-mono); font-size: .95rem; }
+
+/* ── Logs ────────────────────────────────────────────────── */
+.log-container {
+  background: #0d1117; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px; height: 480px; overflow-y: auto; font-family: var(--font-mono);
+  font-size: .8rem; line-height: 1.7;
+}
+.log-line { white-space: pre-wrap; word-break: break-all; }
+.log-INFO { color: var(--text-primary); }
+.log-SIGNAL { color: var(--accent-blue); }
+.log-ORDER { color: var(--accent-green); }
+.log-REJECTION { color: var(--accent-orange); }
+.log-ERROR { color: var(--accent-red); font-weight: 600; }
+
+/* ── Journal ─────────────────────────────────────────────── */
+.journal-filters { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.journal-filters select, .journal-filters input {
+  background: var(--bg-input); border: 1px solid var(--border); color: var(--text-primary);
+  padding: 6px 12px; border-radius: var(--radius); font-size: .85rem;
+}
+.journal-entry {
+  background: var(--bg-card); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px; margin-bottom: 12px;
+}
+.journal-entry h4 { margin-bottom: 8px; color: var(--accent-blue); }
+.journal-entry .meta { font-size: .75rem; color: var(--text-secondary); margin-bottom: 12px; }
+.journal-entry .body { line-height: 1.6; color: var(--text-primary); }
+.journal-entry .body p { margin-bottom: 8px; }
+
+/* ── Chart Containers ────────────────────────────────────── */
+.chart-wrap { position: relative; height: 320px; }
+.chart-wrap canvas { width: 100% !important; height: 100% !important; }
+
+/* ── Responsive ──────────────────────────────────────────── */
+@media (max-width: 1024px) {
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .grid-3 { grid-template-columns: 1fr 1fr; }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .grid-4, .grid-3 { grid-template-columns: 1fr; }
+  .tabs { overflow-x: auto; }
+  .content { padding: 12px; }
+}
+</style>
+</head>
+<body>
+
+<!-- ════════ HEADER ════════ -->
+<header class="header">
+  <h1><span class="dot"></span> Options Trading Bot <span id="paper-badge" style="background:#3d2e00;color:#d29922;padding:3px 10px;border-radius:12px;font-size:.7rem;font-weight:600;display:none;">PAPER MODE</span></h1>
+  <div class="header-right">
+    <span class="clock" id="clock"></span>
+    <span class="badge badge-STANDBY" id="agent-status-badge">STANDBY</span>
+    <button class="btn-pause-trading" id="btn-pause-trading">⏸ Pause Trading</button>
+    <button class="btn-squareoff" id="btn-squareoff">Square Off All</button>
+  </div>
+</header>
+
+<!-- ════════ PAUSE BANNER ════════ -->
+<div id="pause-banner">⏸ Trading Paused — No new positions will be opened. Existing positions are still monitored for SL/TP.</div>
+
+<!-- ════════ TABS ════════ -->
+<nav class="tabs">
+  <button class="tab-btn active" data-tab="live">Live Trading</button>
+  <button class="tab-btn" data-tab="trades">Today's Trades</button>
+  <button class="tab-btn" data-tab="analytics">Performance Analytics</button>
+  <button class="tab-btn" data-tab="journal">Trade Journal</button>
+  <button class="tab-btn" data-tab="logs">Agent Logs</button>
+</nav>
+
+<!-- ════════ CONTENT ════════ -->
+<div class="content">
+
+  <!-- ── 1. Live Trading Panel ──────────────────────────── -->
+  <div class="tab-panel active" id="panel-live">
+    <div class="grid-4" style="margin-bottom:16px;">
+      <div class="card">
+        <div class="card-title">Nifty 50</div>
+        <div class="card-value" id="mkt-nifty">--</div>
+        <div class="card-change" id="mkt-nifty-chg"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Bank Nifty</div>
+        <div class="card-value" id="mkt-banknifty">--</div>
+        <div class="card-change" id="mkt-banknifty-chg"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">India VIX</div>
+        <div class="card-value" id="mkt-vix">--</div>
+        <div class="card-change" id="mkt-vix-chg"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">PCR</div>
+        <div class="card-value" id="mkt-pcr">--</div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-title">Open Positions</div>
+      <table>
+        <thead><tr><th>Instrument</th><th>Strike</th><th>Expiry</th><th>DTE</th><th>Type</th><th>Capital</th><th>Qty</th><th>Entry</th><th>LTP</th><th>Target</th><th>P&amp;L</th><th>SL</th><th>%Away</th><th>Action</th></tr></thead>
+        <tbody id="positions-tbody"><tr><td colspan="14" style="color:var(--text-muted);text-align:center;">No open positions</td></tr></tbody>
+      </table>
+    </div>
+    <div class="signal-card" id="signal-card">
+      <h3>Last Claude Signal</h3>
+      <div id="signal-content" style="color:var(--text-muted);">Waiting for signal...</div>
+    </div>
+  </div>
+
+  <!-- ── 2. Today's Trades ──────────────────────────────── -->
+  <div class="tab-panel" id="panel-trades">
+    <div class="grid-4" style="margin-bottom:16px;">
+      <div class="card"><div class="card-title">Total Trades</div><div class="card-value blue" id="stat-total">0</div></div>
+      <div class="card"><div class="card-title">Win Rate</div><div class="card-value green" id="stat-winrate">0%</div></div>
+      <div class="card"><div class="card-title">Gross P&amp;L</div><div class="card-value" id="stat-gross-pnl">0.00</div></div>
+      <div class="card"><div class="card-title">Charges</div><div class="card-value red" id="stat-charges">0.00</div></div>
+      <div class="card"><div class="card-title">Net P&amp;L</div><div class="card-value" id="stat-pnl">0.00</div></div>
+      <div class="card"><div class="card-title">Daily P&amp;L %</div><div class="card-value" id="stat-pnlpct">0.00%</div></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Trades</div>
+      <table>
+        <thead><tr><th>#</th><th>Date/Time</th><th>Strategy</th><th>Instrument</th><th>Strike</th><th>Expiry</th><th>Entry</th><th>Exit</th><th>Gross P&amp;L</th><th>Charges</th><th>Net P&amp;L</th><th>Outcome</th><th>Confidence</th></tr></thead>
+        <tbody id="trades-tbody"><tr><td colspan="13" style="color:var(--text-muted);text-align:center;">No trades yet</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ── 3. Performance Analytics ───────────────────────── -->
+  <div class="tab-panel" id="panel-analytics">
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="card">
+        <div class="card-title">Cumulative P&amp;L</div>
+        <div class="chart-wrap"><canvas id="chart-cumulative"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Win / Loss by Strategy</div>
+        <div class="chart-wrap"><canvas id="chart-winloss"></canvas></div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-title">P&amp;L Distribution</div>
+        <div class="chart-wrap"><canvas id="chart-distribution"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Confidence vs Outcome</div>
+        <div class="chart-wrap"><canvas id="chart-scatter"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── 4. Trade Journal ───────────────────────────────── -->
+  <div class="tab-panel" id="panel-journal">
+    <div class="journal-filters">
+      <input type="date" id="journal-date" />
+      <select id="journal-strategy"><option value="">All Strategies</option></select>
+      <select id="journal-outcome">
+        <option value="">All Outcomes</option>
+        <option value="WIN">WIN</option>
+        <option value="LOSS">LOSS</option>
+        <option value="BE">BREAKEVEN</option>
+      </select>
+    </div>
+    <div id="journal-list"><p style="color:var(--text-muted);">No journal entries.</p></div>
+  </div>
+
+  <!-- ── 5. Agent Logs ──────────────────────────────────── -->
+  <div class="tab-panel" id="panel-logs">
+    <div class="log-container" id="log-container"></div>
+  </div>
+
+</div><!-- /.content -->
+
+<script src="/static/dashboard.js"></script>
+</body>
+</html>

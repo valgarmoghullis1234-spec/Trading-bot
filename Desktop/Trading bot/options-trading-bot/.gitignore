@@ -1,0 +1,7 @@
+.env
+.fyers_token.json
+.venv/
+__pycache__/
+*.pyc
+logs/*.log
+.pytest_cache/
